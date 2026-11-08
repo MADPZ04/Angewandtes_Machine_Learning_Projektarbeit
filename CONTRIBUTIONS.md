@@ -1,4 +1,6 @@
-Lennart Heine: Developer  responsible for completion of userstories/ issues
-Oliver Mann: Developer  responsible for completion of userstories/ issues
+# Project Roles
 
-Mergim Ademaj: SW Architect responsible for code reviews/ structure/ planing
+**Lennart Heine**: Developer  responsible for completion of user stories/ issues\
+**Oliver Mann**: Developer  responsible for completion of user stories/ issues\
+**Mergim Ademaj**: SW Architect responsible for code reviews/ structure/ planing
+

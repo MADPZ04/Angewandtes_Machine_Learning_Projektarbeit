@@ -3,7 +3,7 @@
 # here we could tell what needs to be done when the package is imported
 def __init__():
     # example usage
-    print("clean.py wird geladen")
+    print("clean.py wird geladen\n")
     pass
 
 

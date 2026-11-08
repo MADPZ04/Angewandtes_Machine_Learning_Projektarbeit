@@ -1,0 +1,1 @@
+MAD - partly generate commit messages

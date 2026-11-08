@@ -53,9 +53,9 @@ for number in listNumbers:
 
 ## private functions should start with _XXXXX
 
-if a function is a internel function and should not be used by user of package then start it wich _XX
+if a function is a internel function and should not be used by user of package then start it wich __XX
 ```python
-def _function_name():
+def __function_name():
     pass
 ```
 
@@ -115,3 +115,29 @@ def function_name():
 # example use of doc 
 print(function_name.__doc__)
 ```
+
+# Explanation file structur decissions
+The decission to arrange files in present structure is due to different reasons:
+- reduce possible merge-conflicts for all developpers in this team
+- this way we are capsulating each main task of this python package
+
+
+# For User of this python package
+
+## Getting started
+
+first you would need to install required python packages via "pip install -r requirements.txt"\ 
+(requirement.txt is generated via "pip freeze")
+
+now you can directrly use it same way as our dummy_main script 
+
+```python
+
+# import clean (not the only way)
+from clean_src.clean import clean
+
+# TBD function parameters are wrong need to be adapted by avtual dataset
+clean(df, schema)
+```
+
+
