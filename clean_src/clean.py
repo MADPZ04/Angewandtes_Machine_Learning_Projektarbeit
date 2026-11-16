@@ -1,7 +1,8 @@
 # imports of libs
-from . import Errors_find
-from . import Errors_repair
-from . import Errors_plot
+from . import errors_find
+from . import errors_repair
+from . import errors_plot
+from . import read_basicdataset
 
 # private/ helper functions
 def __merge_repaired_errors():

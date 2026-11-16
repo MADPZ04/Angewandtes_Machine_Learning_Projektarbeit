@@ -222,3 +222,6 @@ __marimo__/
 
 # own ignore
 *.jpeg
+
+# Mac hidden files
+*.DS_Store
