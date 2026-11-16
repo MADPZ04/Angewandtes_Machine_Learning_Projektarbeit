@@ -1,8 +1,5 @@
 import pandas as pd
 
-# Read dataset: import as csv scheme, no header in dataset, define columns
-df = pd.read_csv("basic_dataset/covtype.data", header=None, names=COLUMNS, dtype=DTYPES)
-
 # Columns 0 to 9: the ten numeric features
 NUMERIC = [
     "Elevation", "Aspect", "Slope",
@@ -25,6 +22,8 @@ COLUMNS = (
 DTYPES = {c: "int16" for c in NUMERIC}
 DTYPES.update({c: "int8" for c in COLUMNS if c not in NUMERIC})
 
+# Read dataset: import as csv scheme, no header in dataset, define columns
+df = pd.read_csv("basic_dataset/covtype.data", header=None, names=COLUMNS, dtype=DTYPES)
 
 
 
