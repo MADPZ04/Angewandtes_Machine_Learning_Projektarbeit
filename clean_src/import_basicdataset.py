@@ -29,9 +29,25 @@ df = pd.read_csv("basic_dataset/covtype.data", header=None, names=COLUMNS, dtype
 
 
 
+#-----------------------------------------------------------------------
+# ---- quick data check: for testing, delete later -----
 
-# quick sanity check: for testing, delete later
-print(df.shape)                                        # (581012, 55)
-print(df["Cover_Type"].value_counts().sort_index())    # label distribution
-print(df.isna().sum().sum())                           # 0 = no missing values
-print(df.memory_usage(deep=True).sum() / 1e6, "MB")    # about 32
+# dataset statistics
+print("-------------------------- Datensatz --------------------------")
+print()
+print(f"Shape: {df.shape}")
+print(f"Spalten: {len(df.columns)}")
+print(f"Zeilen: {len(df):,}")
+print(f"Fehlende Werte: {df.isna().sum().sum()}")
+print(f"Speicher: {df.memory_usage(deep=True).sum() / 1e6:.1f} MB")
+print("\n")
+
+# information about the dataset
+print("-------------------------- Informationen mit df.info --------------------------")
+print()
+df.info() 
+print("\n")
+
+print("-------------------------- Visualisierung der Verteilung --------------------------")
+print()
+df[NUMERIC].hist(bins=50, figsize=(12, 12), layout=(5, 2), edgecolor="black")
