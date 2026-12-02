@@ -1,0 +1,6 @@
+# versions as used for the evaluation (docs/team_01/LIESMICH.md, Python 3.11)
+numpy==2.2.*
+pandas==2.3.*
+# needed by dummy_main.py and docs/team_01/festes_modell.py (fixed model + validation split)
+scikit-learn==1.7.*
+lightgbm==4.7.*

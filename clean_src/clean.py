@@ -7,57 +7,98 @@ from . import errors_plot
 #from . import import_basicdataset
 
 # public functions
+def get_skip_list():
+    # order = order in which the steps run in clean()
+    return ["unit errors", "missing values", "missing labels", "duplicates", "wrong labels",
+            "leakages", "distributional differences", "other"]
 
 def clean(df: pd.DataFrame, schema: dict, train_clean: pd.DataFrame | None = None,
-          test: pd.DataFrame | None = None) -> pd.DataFrame:
+          test: pd.DataFrame | None = None, skip=None) -> pd.DataFrame:
+    if skip is None:
+        skip = []
+
     target = schema["target"]
     is_train = target in df.columns
 
     df = df.copy()
 
-    # tbd fill correct format of df and schema
-    dataset = 0
-    train_dataset = 0
-    test_dataset = 0
-
     if is_train:
         # rows may be dropped here, test is only for comparison (never copy test rows into train)
-        print ("[train] Finding dataset errors started...")
-        missing_labels = errors_find.find_missing_labels(dataset)
-        missing_values = errors_find.find_missing_values(dataset)
-        duplicates = errors_find.find_duplicates(dataset)
-        leakages = errors_find.find_leakages(dataset)
-        distributional_differences = errors_find.find_distributional_differences(train_dataset, test_dataset)
+        print("\n-------------------------------------------------------------------")
+        print("-------------------------- Train Finding --------------------------")
+        print("-------------------------------------------------------------------")
+        print ("Finding dataset errors started...\n")
+        if "duplicates" not in skip:
+            duplicates = errors_find.find_duplicates(df, schema)
+        if "unit errors" not in skip:
+            unit_errors = errors_find.find_unit_errors(df, schema)
+        if "missing values" not in skip:
+            missing_values = errors_find.find_missing_values(df, schema)
+        if "missing labels" not in skip:
+            missing_labels = errors_find.find_missing_labels(df)
+        if "wrong labels" not in skip:
+            wrong_labels = errors_find.find_wrong_labels(df)
+        if "leakages" not in skip:
+            leakages = errors_find.find_leakages(df)
+        if "distributional differences" not in skip:
+            distributional_differences = errors_find.find_distributional_differences(df, test)
         # this function is a placeholder for any other error finding functions that may be needed in the future
-        other_errors = errors_find.find_other_errors(dataset)
+        if "other" not in skip:
+            other_errors = errors_find.find_other_errors(df)
 
-        print ("[train] Cleaning the dataset started...")
-        repaired_missing_labels = errors_repair.repair_missing_labels(missing_labels)
-        repaired_missing_values = errors_repair.repair_missing_values(missing_values)
-        repaired_duplicates = errors_repair.repair_duplicates(duplicates)
-        repaired_leakages = errors_repair.repair_leakages(leakages)
-        repaired_distributional_differences = errors_repair.repair_distributional_differences(distributional_differences)
+        print("\n-------------------------------------------------------------------")
+        print("-------------------------- Train Cleaning -------------------------")
+        print("-------------------------------------------------------------------")
+        print ("Cleaning the dataset started...\n")
+        if "duplicates" not in skip:
+            df = errors_repair.repair_duplicates(df, duplicates)
+        if "unit errors" not in skip:
+            df = errors_repair.repair_unit_errors(df, unit_errors)
+        if "missing values" not in skip:
+            df = errors_repair.repair_missing_values(df, missing_values, schema)
+        if "missing labels" not in skip:
+            repaired_missing_labels = errors_repair.repair_missing_labels(missing_labels)
+        if "wrong labels" not in skip:
+            repaired_wrong_labels = errors_repair.repair_wrong_labels(wrong_labels)
+        if "leakages" not in skip:
+            repaired_leakages = errors_repair.repair_leakages(leakages)
+        if "distributional differences" not in skip:
+            repaired_distributional_differences = errors_repair.repair_distributional_differences(distributional_differences)
         # this function is a placeholder for any other error finding functions that may be needed in the future
-        repaired_other_errors = errors_repair.repair_other_errors(other_errors)
-
+        if "other" not in skip:
+            repaired_other_errors = errors_repair.repair_other_errors(other_errors)
     else:
-        # test must keep ALL rows in the same order + row_id -> no duplicate removal
+        # test has no target column -> no missing labels, no wrong labels
+        # test must keep ALL rows in the same order + row_id -> no duplicate removal, no oversampling
         # use train_clean as reference (e.g. medians, which columns were removed)
-        print ("[test] Finding dataset errors started...")
-        missing_values = errors_find.find_missing_values(dataset)
-        leakages = errors_find.find_leakages(dataset)
-        distributional_differences = errors_find.find_distributional_differences(train_dataset, test_dataset)
+        print("\n------------------------------------------------------------------")
+        print("-------------------------- Test Finding --------------------------")
+        print("------------------------------------------------------------------")
+        print ("Finding dataset errors started...\n")
+        if "unit errors" not in skip:
+            unit_errors = errors_find.find_unit_errors(df, schema)
+        if "missing values" not in skip:
+            missing_values = errors_find.find_missing_values(df, schema)
+        if "leakages" not in skip:
+            leakages = errors_find.find_leakages(df)
         # this function is a placeholder for any other error finding functions that may be needed in the future
-        other_errors = errors_find.find_other_errors(dataset)
+        if "other" not in skip:
+            other_errors = errors_find.find_other_errors(df)
 
-        print ("[test] Cleaning the dataset started...")
+        print("\n-------------------------------------------------------------------")
+        print("-------------------------- Test Cleaning --------------------------")
+        print("-------------------------------------------------------------------")
+        print ("Cleaning the dataset started...\n")
+        if "unit errors" not in skip:
+            df = errors_repair.repair_unit_errors(df, unit_errors)
         # fill with values from train_clean, not from test itself
-        repaired_missing_values = errors_repair.repair_missing_values(missing_values)
-        # remove the same columns as in train_clean
-        repaired_leakages = errors_repair.repair_leakages(leakages)
-        repaired_distributional_differences = errors_repair.repair_distributional_differences(distributional_differences)
+        if "missing values" not in skip:
+            df = errors_repair.repair_missing_values(df, missing_values, schema, train_clean=train_clean)
+        if "leakages" not in skip:
+            repaired_leakages = errors_repair.repair_leakages(leakages)
         # this function is a placeholder for any other error finding functions that may be needed in the future
-        repaired_other_errors = errors_repair.repair_other_errors(other_errors)
+        if "other" not in skip:
+            repaired_other_errors = errors_repair.repair_other_errors(other_errors)
 
     # add functions needed to repair errors in the dataset
     print ("creating visualisation...")
