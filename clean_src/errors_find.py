@@ -158,7 +158,9 @@ def find_duplicates(dataset, schema):
 
     All columns are compared except the id column (schema["id"]) and id-like
     columns (e.g. Survey_ID, found by _find_id_like_columns), because the
-    copies differ only there.
+    copies differ only there. The target column IS compared: only real copies
+    (same features AND same label) are found here. Groups with the same features
+    but different labels are label errors and belong to find_wrong_labels.
 
     Returns a list of groups, each group is a list of index labels of dataset.
     The first element of a group is the first occurrence ("original", stays),
@@ -167,10 +169,6 @@ def find_duplicates(dataset, schema):
     """
     print("-------------------------- Find duplicates --------------------------")
     ignore = {schema["id"]} | set(_find_id_like_columns(dataset, schema))
-    # with this also column "target" will be ignored for the compare
-    include_conflicting_labels = True
-    if include_conflicting_labels:
-        ignore.add(schema["target"])
     compare_columns = [column for column in dataset.columns if column not in ignore]
 
     # keep=False marks every row of a duplicate group, not only the copies
@@ -184,12 +182,6 @@ def find_duplicates(dataset, schema):
     # copies = all rows of a group except the first one (the original)
     number_of_copies = sum(len(group) - 1 for group in found_duplicates)
     print ("Found {} duplicates (copies) in {} groups...".format(number_of_copies, len(found_duplicates)))
-
-    if include_conflicting_labels:
-        target = schema["target"]
-        conflicting_groups = [group for group in found_duplicates if dataset.loc[group, target].nunique() > 1]
-        print ("  thereof {} groups with conflicting labels ({} rows)...".format(
-            len(conflicting_groups), sum(len(group) for group in conflicting_groups)))
     return found_duplicates
 
 def find_wrong_labels(dataset):
@@ -197,6 +189,15 @@ def find_wrong_labels(dataset):
     # TBD implement here also parameters needs to be added if needed
     # info: a model that did NOT see the row in training (cross-validation) finds the label very unlikely
     #       (e.g. class 1/2 labelled as 3-7). train only.
+    # TBD conflicting duplicates: rows with the same features but DIFFERENT labels are label errors
+    #     (at least one label is wrong, we do not know which one) -> find these groups here.
+    #     - same grouping as find_duplicates, but WITHOUT the target column in compare_columns
+    #       (ignore schema["id"] + _find_id_like_columns) -> move the grouping into a shared helper
+    #     - conflicting group = dataset.loc[group, schema["target"]].nunique() > 1
+    #     - in our data: 985 of 2004 groups conflict (random label noise of a few % would give only a few %),
+    #       so the conflicts were most likely injected together with the duplicates
+    #     - find_duplicates compares the target, so it leaves these groups untouched and the order
+    #       of the two steps does not matter
 
     # i.e. the found wrong labels are stored in a list with the row numbers
     dataset_numbers = [0,1]

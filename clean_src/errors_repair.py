@@ -99,6 +99,10 @@ def repair_wrong_labels(found_wrong_labels):
     # add docstring here
     # TBD implement here also parameters needs to be added if needed
     # info: correct the label (if the model is very sure) or drop the row. train only.
+    # TBD conflicting duplicates (from find_wrong_labels): drop ALL rows of a conflicting group,
+    #     not only the copies (keeping the first row keeps a random, possibly wrong label).
+    #     measured (3 seeds): drop whole groups 0.5808 vs. keep first 0.5776 vs. leave them 0.5783 macro F1
+    #     (within the noise, but the validation labels are noisy too, so the benefit is underestimated)
 
     # i.e. the repaired wrong labels are stored in a list with the row numbers
     dataset_numbers = [0,1]
