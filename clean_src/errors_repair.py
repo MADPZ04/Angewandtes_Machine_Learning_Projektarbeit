@@ -118,15 +118,18 @@ def repair_wrong_labels(dataset, found_wrong_labels):
     print ("Dropped {} rows with wrong labels...".format(len(rows_to_drop)))
     return cleaned_dataset
 
-def repair_leakages(found_leakages):
-    # add docstring here
-    # TBD implement here also parameters needs to be added if needed
-    # info: drop the leaking columns in train, in test drop the same columns (the ones missing in train_clean).
+def repair_leakages(dataset, found_leakages):
+    """Drop the leaking columns. train + test.
 
-    # i.e. the repaired leakages are stored in a list with the row numbers
-    dataset_numbers = [0,1]
-    repaired_leakages = [dataset_numbers]
-    return repaired_leakages
+    train: found_leakages comes from find_leakages.
+    test: found_leakages = the columns that are missing in train_clean (see clean()),
+    so train and test always keep the same columns.
+    Returns the cleaned dataset.
+    """
+    print("-------------------------- Repair leakages --------------------------")
+    cleaned_dataset = dataset.drop(columns=found_leakages)
+    print ("Dropped {} columns: {}...".format(len(found_leakages), found_leakages))
+    return cleaned_dataset
 
 def repair_distributional_differences(found_distributional_differences):
     # add docstring here

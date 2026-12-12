@@ -258,15 +258,17 @@ def find_wrong_labels(dataset, schema):
 
     return {"conflicting_groups": conflicting_groups, "suspicious_rows": suspicious_rows}
 
-def find_leakages(dataset):
-    # add docstring here
-    # TBD implement here also parameters needs to be added if needed
-    # info: a column carries label information only in train, not in test (e.g. Survey_ID:
-    #       in train the label depends on it, in test it is random). train decides, test takes over.
+def find_leakages(dataset, schema):
+    """Find columns that leak label information. train only.
 
-    # i.e. the found leakages are stored in a list with the row numbers
-    dataset_numbers = [0,1]
-    found_leakages = [dataset_numbers]
+    A leaking column is id-like (almost every value unique, e.g. Survey_ID): in train it can
+    carry label information, in test it is useless. Uses _find_id_like_columns, no fixed names.
+
+    Returns a list of column names, e.g. ["Survey_ID"]
+    """
+    print("-------------------------- Find leakages --------------------------")
+    found_leakages = _find_id_like_columns(dataset, schema)
+    print ("Found {} leaking columns: {}...".format(len(found_leakages), found_leakages))
     return found_leakages
 
 def find_distributional_differences(train_dataset, test_dataset):

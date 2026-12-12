@@ -24,7 +24,7 @@ RUN_ABLATION = True
 # only add steps that are really implemented, placeholders change nothing and only cost time
 # careful: validation comes from train, so repairs of train-only leakage (e.g. Survey_ID carries label
 # information in train but not in test) look WORSE here although they help on the real test
-ABLATION_STEPS = ["unit errors", "missing values", "duplicates", "wrong labels"]
+ABLATION_STEPS = ["unit errors", "missing values", "duplicates", "wrong labels", "leakages"]
 # 1 of VALIDATION_FOLDS parts of train is held back as validation (5 -> 20 %)
 # (test.csv has no labels, so we can not measure on it)
 VALIDATION_FOLDS = 5

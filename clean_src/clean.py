@@ -39,7 +39,7 @@ def clean(df: pd.DataFrame, schema: dict, train_clean: pd.DataFrame | None = Non
         # wrong labels are found later (in the cleaning part): the model-based check needs
         # data whose unit errors and missing values are already repaired
         if "leakages" not in skip:
-            leakages = errors_find.find_leakages(df)
+            leakages = errors_find.find_leakages(df, schema)
         if "distributional differences" not in skip:
             distributional_differences = errors_find.find_distributional_differences(df, test)
         # this function is a placeholder for any other error finding functions that may be needed in the future
@@ -62,7 +62,7 @@ def clean(df: pd.DataFrame, schema: dict, train_clean: pd.DataFrame | None = Non
             wrong_labels = errors_find.find_wrong_labels(df, schema)
             df = errors_repair.repair_wrong_labels(df, wrong_labels)
         if "leakages" not in skip:
-            repaired_leakages = errors_repair.repair_leakages(leakages)
+            df = errors_repair.repair_leakages(df, leakages)
         if "distributional differences" not in skip:
             repaired_distributional_differences = errors_repair.repair_distributional_differences(distributional_differences)
         # this function is a placeholder for any other error finding functions that may be needed in the future
@@ -81,7 +81,8 @@ def clean(df: pd.DataFrame, schema: dict, train_clean: pd.DataFrame | None = Non
         if "missing values" not in skip:
             missing_values = errors_find.find_missing_values(df, schema)
         if "leakages" not in skip:
-            leakages = errors_find.find_leakages(df)
+            # test takes over the decision of train: drop exactly the columns that train_clean no longer has
+            leakages = [column for column in df.columns if train_clean is not None and column not in train_clean.columns]
         # this function is a placeholder for any other error finding functions that may be needed in the future
         if "other" not in skip:
             other_errors = errors_find.find_other_errors(df)
@@ -96,7 +97,7 @@ def clean(df: pd.DataFrame, schema: dict, train_clean: pd.DataFrame | None = Non
         if "missing values" not in skip:
             df = errors_repair.repair_missing_values(df, missing_values, schema, train_clean=train_clean)
         if "leakages" not in skip:
-            repaired_leakages = errors_repair.repair_leakages(leakages)
+            df = errors_repair.repair_leakages(df, leakages)
         # this function is a placeholder for any other error finding functions that may be needed in the future
         if "other" not in skip:
             repaired_other_errors = errors_repair.repair_other_errors(other_errors)
