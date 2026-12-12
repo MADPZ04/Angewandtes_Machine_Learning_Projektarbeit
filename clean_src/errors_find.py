@@ -1,6 +1,7 @@
 # imports of libs
 import numpy as np
-import pandas as pd
+from lightgbm import LGBMClassifier
+from sklearn.model_selection import StratifiedKFold, cross_val_predict
 
 # private/ helper functions
 
@@ -54,47 +55,6 @@ def _group_identical_rows(dataset, schema, include_target):
     # sort=False + dropna=False: groups in order of appearance, NaN counts as equal value
     groups = duplicate_rows.groupby(compare_columns, sort=False, dropna=False).groups
     return [[int(row) for row in sorted(group_rows)] for group_rows in groups.values()]
-
-# model-based label check (off: measured no gain, see find_wrong_labels)
-_USE_MODEL_BASED_CHECK = False
-_SUSPICIOUS_MAX_GIVEN = 0.02
-_SUSPICIOUS_MIN_OTHER = 0.95
-# model-based label check: out-of-fold probabilities (every row is predicted by a model that did not see it)
-_LABEL_CHECK_FOLDS = 5
-# small and fast model, only used to find suspicious labels (the fixed model is not changed)
-_LABEL_CHECK_MODEL_PARAMETERS = {"n_estimators": 200, "learning_rate": 0.1, "num_leaves": 63,
-                                 "subsample": 0.8, "subsample_freq": 1, "colsample_bytree": 0.8,
-                                 "random_state": 0, "n_jobs": 4, "verbose": -1}
-
-def _out_of_fold_probabilities(dataset, schema):
-    """Return out-of-fold class probabilities for every row of dataset and the class labels.
-
-    The dataset is split into _LABEL_CHECK_FOLDS parts (stratified), each part is predicted
-    by a LightGBM model trained on the other parts. Features = all feature columns of the
-    schema without id-like columns. Returns (probabilities as array rows x classes, classes),
-    or (None, None) if a class is too small for cross-validation.
-    """
-    import lightgbm as lgb
-    from sklearn.model_selection import StratifiedKFold
-
-    id_like_columns = set(_find_id_like_columns(dataset, schema))
-    features = [column for column in _feature_columns(dataset, schema) if column not in id_like_columns]
-    feature_values = dataset[features].apply(pd.to_numeric, errors="coerce")
-    labels = dataset[schema["target"]]
-
-    number_of_folds = min(_LABEL_CHECK_FOLDS, int(labels.value_counts().min()))
-    if number_of_folds < 2:
-        return None, None
-
-    classes = np.sort(labels.unique())
-    probabilities = np.zeros((len(dataset), len(classes)))
-    splitter = StratifiedKFold(n_splits=number_of_folds, shuffle=True, random_state=0)
-    for train_positions, predict_positions in splitter.split(feature_values, labels):
-        model = lgb.LGBMClassifier(**_LABEL_CHECK_MODEL_PARAMETERS)
-        model.fit(feature_values.iloc[train_positions], labels.iloc[train_positions])
-        # model.classes_ is sorted like classes, every class is in every training part (stratified)
-        probabilities[predict_positions] = model.predict_proba(feature_values.iloc[predict_positions])
-    return probabilities, classes
 
 # known unit conversion factors (wrong unit / right unit)
 _UNIT_FACTORS = {"feet instead of meters": 3.28084,
@@ -245,68 +205,58 @@ def find_duplicates(dataset, schema):
     print ("Found {} duplicates (copies) in {} groups...".format(number_of_copies, len(found_duplicates)))
     return found_duplicates
 
+# a label is suspicious if a model that did not see the row gives it less than _SUSPICIOUS_MAX_PROBABILITY
+# AND gives another class at least _SUSPICIOUS_MIN_OTHER (rare classes are often just "unsure", not wrong)
+_SUSPICIOUS_MAX_PROBABILITY = 0.05
+_SUSPICIOUS_MIN_OTHER = 0.9
+
 def find_wrong_labels(dataset, schema):
     """Find rows whose label is (probably) wrong. train only.
 
     Two kinds:
-    - conflicting duplicates: rows with the same features (without schema["id"] and
-      id-like columns) but DIFFERENT labels. At least one label is wrong, we do not
-      know which one. (our data: about half of all feature groups conflict, random
-      label noise of a few % would give only a few % -> injected together with the duplicates)
-    - model-based (only if _USE_MODEL_BASED_CHECK): out-of-fold probabilities, every row is
-      predicted by a model that did not see it in training. A row is suspicious if the
-      model gives its own label less than _SUSPICIOUS_MAX_GIVEN and another class at least
-      _SUSPICIOUS_MIN_OTHER (e.g. class 1 labelled as 3). Rows of conflicting groups are
-      left out here (they are removed anyway).
-      measured (3 seeds): looser limits (0.05/0.9, 0.10/0.8) made the score worse, the strict
-      limits are equal to "conflicts only" (0.5821 vs. 0.5827) -> switched off by default.
+    - conflicting duplicates: rows with the same features but DIFFERENT labels
+      (at least one label is wrong, we do not know which one).
+    - suspicious labels: cross-validation (cross_val_predict) gives for every row the
+      probability of each class from a model that did not see this row in training.
+      If the row's own label gets less than _SUSPICIOUS_MAX_PROBABILITY and another class
+      gets at least _SUSPICIOUS_MIN_OTHER, it is suspicious.
 
-    Should run on data whose unit errors and missing values are already repaired,
-    otherwise the model flags those rows instead of wrong labels.
-
-    Returns a dictionary
-    {"conflicting_groups": [[index labels], ...],
-     "suspicious_labels": [{"row": index label, "label": given label,
-                            "predicted": most likely other label, "probability": its probability}, ...]}
+    Returns a dictionary {"conflicting_groups": [[index labels], ...], "suspicious_rows": [index labels]}
     """
     print("-------------------------- Find wrong labels --------------------------")
     target = schema["target"]
     labels = dataset[target]
 
-    # 1. conflicting duplicates (find_duplicates compares the target and leaves these groups untouched)
-    feature_groups = _group_identical_rows(dataset, schema, include_target=False)
-    conflicting_groups = [group for group in feature_groups if labels.loc[group].nunique() > 1]
-    rows_in_conflicts = {row for group in conflicting_groups for row in group}
-    print ("Found {} conflicting groups ({} rows) of {} groups with identical features...".format(
-        len(conflicting_groups), len(rows_in_conflicts), len(feature_groups)))
+    # 1. conflicting duplicates
+    conflicting_groups = []
+    for group in _group_identical_rows(dataset, schema, include_target=False):
+        if labels.loc[group].nunique() > 1:
+            conflicting_groups.append(group)
+    conflicting_rows = [row for group in conflicting_groups for row in group]
+    print ("Found {} conflicting groups ({} rows)...".format(len(conflicting_groups), len(conflicting_rows)))
 
-    # 2. model-based on all other rows with a label
-    checked_rows = dataset[~dataset.index.isin(rows_in_conflicts) & labels.notna()]
-    suspicious_labels = []
-    probabilities, classes = _out_of_fold_probabilities(checked_rows, schema) if _USE_MODEL_BASED_CHECK else (None, None)
-    if not _USE_MODEL_BASED_CHECK:
-        print ("Model-based label check is switched off...")
-    elif probabilities is None:
-        print ("Skipped model-based label check (a class is too small for cross-validation)...")
-    else:
-        given_positions = np.searchsorted(classes, checked_rows[target].to_numpy())
-        rows = np.arange(len(checked_rows))
-        given_probabilities = probabilities[rows, given_positions]
-        other_probabilities = probabilities.copy()
-        other_probabilities[rows, given_positions] = -1.0
-        predicted_positions = other_probabilities.argmax(axis=1)
-        is_suspicious = ((given_probabilities < _SUSPICIOUS_MAX_GIVEN)
-                         & (other_probabilities.max(axis=1) >= _SUSPICIOUS_MIN_OTHER))
+    # 2. suspicious labels (rows of conflicting groups are removed anyway, id-like columns would leak the label)
+    checked = dataset[~dataset.index.isin(conflicting_rows) & labels.notna()]
+    id_like_columns = _find_id_like_columns(dataset, schema)
+    features = [column for column in _feature_columns(dataset, schema) if column not in id_like_columns]
+    model = LGBMClassifier(random_state=0, n_jobs=4, verbose=-1)
+    folds = StratifiedKFold(n_splits=5, shuffle=True, random_state=0)
+    probabilities = cross_val_predict(model, checked[features], checked[target], cv=folds, method="predict_proba")
+    classes = sorted(checked[target].unique())
 
-        for position in np.flatnonzero(is_suspicious):
-            suspicious_labels.append({"row": int(checked_rows.index[position]),
-                                      "label": checked_rows[target].iloc[position],
-                                      "predicted": classes[predicted_positions[position]],
-                                      "probability": float(probabilities[position, predicted_positions[position]])})
-        print ("Found {} suspicious labels in {} checked rows (model-based)...".format(
-            len(suspicious_labels), len(checked_rows)))
+    suspicious_rows = []
+    for position, row in enumerate(checked.index):
+        label = checked[target].iloc[position]
+        own_probability = probabilities[position][classes.index(label)]
+        other_probabilities = [probability for other, probability in zip(classes, probabilities[position]) if other != label]
+        if own_probability < _SUSPICIOUS_MAX_PROBABILITY and max(other_probabilities) >= _SUSPICIOUS_MIN_OTHER:
+            suspicious_rows.append(int(row))
+    print ("Found {} suspicious labels in {} checked rows...".format(len(suspicious_rows), len(checked)))
+    suspicious_per_class = labels.loc[suspicious_rows].value_counts().sort_index()
+    for label, count in suspicious_per_class.items():
+        print ("  class {}: {} of {} rows suspicious".format(label, count, (labels == label).sum()))
 
-    return {"conflicting_groups": conflicting_groups, "suspicious_labels": suspicious_labels}
+    return {"conflicting_groups": conflicting_groups, "suspicious_rows": suspicious_rows}
 
 def find_leakages(dataset):
     # add docstring here

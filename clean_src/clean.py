@@ -60,7 +60,7 @@ def clean(df: pd.DataFrame, schema: dict, train_clean: pd.DataFrame | None = Non
             df = errors_repair.repair_missing_labels(df, missing_labels)
         if "wrong labels" not in skip:
             wrong_labels = errors_find.find_wrong_labels(df, schema)
-            df = errors_repair.repair_wrong_labels(df, wrong_labels, schema)
+            df = errors_repair.repair_wrong_labels(df, wrong_labels)
         if "leakages" not in skip:
             repaired_leakages = errors_repair.repair_leakages(leakages)
         if "distributional differences" not in skip:

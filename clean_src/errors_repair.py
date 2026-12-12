@@ -101,45 +101,21 @@ def repair_duplicates(dataset, found_duplicates):
         number_of_dropped_rows, number_of_duplicate_rows, len(found_duplicates)))
     return cleaned_dataset
 
-# suspicious label (model-based): relabel if the model gives the other class at least this
-# probability, otherwise drop the row
-_RELABEL_MIN_PROBABILITY = 0.95
+def repair_wrong_labels(dataset, found_wrong_labels):
+    """Drop rows with wrong labels. train only.
 
-def repair_wrong_labels(dataset, found_wrong_labels, schema):
-    """Remove or correct wrong labels. train only.
-
-    found_wrong_labels comes from find_wrong_labels.
-    - conflicting groups: ALL rows of the group are dropped, not only the copies
-      (keeping the first row keeps a random, possibly wrong label).
-      measured (3 seeds): drop whole groups 0.5808 vs. keep first 0.5776 vs. leave them 0.5783 macro F1
-    - suspicious labels (model-based): the label is corrected if the model is very sure
-      (probability of the other class >= _RELABEL_MIN_PROBABILITY), otherwise the row is dropped.
+    found_wrong_labels comes from find_wrong_labels. Dropped are
+    - ALL rows of every conflicting group (keeping one would keep a random, possibly wrong label)
+    - all rows with a suspicious label (the label is not corrected, a wrong guess would hurt)
     Rows that were already removed (e.g. by repair_duplicates) are skipped.
     Returns the cleaned dataset (index labels of the remaining rows are kept).
     """
     print("-------------------------- Repair wrong labels --------------------------")
-    target = schema["target"]
-    cleaned_dataset = dataset.copy()
-
-    conflicting_rows = [row for group in found_wrong_labels["conflicting_groups"] for row in group]
-    conflicting_rows = cleaned_dataset.index.intersection(conflicting_rows)
-    cleaned_dataset = cleaned_dataset.drop(index=conflicting_rows)
-    print ("Dropped {} rows of {} conflicting groups...".format(
-        len(conflicting_rows), len(found_wrong_labels["conflicting_groups"])))
-
-    relabelled_rows = []
-    rows_to_drop = []
-    for suspicious in found_wrong_labels["suspicious_labels"]:
-        if suspicious["row"] not in cleaned_dataset.index:
-            continue
-        if suspicious["probability"] >= _RELABEL_MIN_PROBABILITY:
-            cleaned_dataset.loc[suspicious["row"], target] = suspicious["predicted"]
-            relabelled_rows.append(suspicious["row"])
-        else:
-            rows_to_drop.append(suspicious["row"])
-    cleaned_dataset = cleaned_dataset.drop(index=rows_to_drop)
-    print ("Corrected {} suspicious labels, dropped {} suspicious rows (model not sure enough)...".format(
-        len(relabelled_rows), len(rows_to_drop)))
+    rows_to_drop = [row for group in found_wrong_labels["conflicting_groups"] for row in group]
+    rows_to_drop += found_wrong_labels["suspicious_rows"]
+    rows_to_drop = dataset.index.intersection(rows_to_drop)
+    cleaned_dataset = dataset.drop(index=rows_to_drop)
+    print ("Dropped {} rows with wrong labels...".format(len(rows_to_drop)))
     return cleaned_dataset
 
 def repair_leakages(found_leakages):
