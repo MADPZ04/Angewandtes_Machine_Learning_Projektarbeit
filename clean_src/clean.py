@@ -35,9 +35,9 @@ def clean(df: pd.DataFrame, schema: dict, train_clean: pd.DataFrame | None = Non
         if "missing values" not in skip:
             missing_values = errors_find.find_missing_values(df, schema)
         if "missing labels" not in skip:
-            missing_labels = errors_find.find_missing_labels(df)
-        if "wrong labels" not in skip:
-            wrong_labels = errors_find.find_wrong_labels(df)
+            missing_labels = errors_find.find_missing_labels(df, schema)
+        # wrong labels are found later (in the cleaning part): the model-based check needs
+        # data whose unit errors and missing values are already repaired
         if "leakages" not in skip:
             leakages = errors_find.find_leakages(df)
         if "distributional differences" not in skip:
@@ -57,9 +57,10 @@ def clean(df: pd.DataFrame, schema: dict, train_clean: pd.DataFrame | None = Non
         if "missing values" not in skip:
             df = errors_repair.repair_missing_values(df, missing_values, schema)
         if "missing labels" not in skip:
-            repaired_missing_labels = errors_repair.repair_missing_labels(missing_labels)
+            df = errors_repair.repair_missing_labels(df, missing_labels)
         if "wrong labels" not in skip:
-            repaired_wrong_labels = errors_repair.repair_wrong_labels(wrong_labels)
+            wrong_labels = errors_find.find_wrong_labels(df, schema)
+            df = errors_repair.repair_wrong_labels(df, wrong_labels, schema)
         if "leakages" not in skip:
             repaired_leakages = errors_repair.repair_leakages(leakages)
         if "distributional differences" not in skip:
