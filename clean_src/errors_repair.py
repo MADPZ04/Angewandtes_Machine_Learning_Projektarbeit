@@ -66,15 +66,21 @@ def repair_missing_values(dataset, found_missing_values, schema, train_clean=Non
     print ("Filled {} missing values in {} columns...".format(number_of_filled_values, len(found_missing_values)))
     return cleaned_dataset
 
-def repair_missing_labels(found_missing_labels):
-    # add docstring here
-    # TBD implement here also parameters needs to be added if needed
-    # info: missing labels = empty cells in the target column (schema["target"], only in train).
-    #       do NOT fill them (a guessed label teaches the model wrong answers) -> drop these rows instead.
+def repair_missing_labels(dataset, found_missing_labels):
+    """Drop all rows without a label (empty cell in schema["target"]). train only.
 
-    # i.e. repaired missing labels are stored in a list with the row numbers
-    repaired_missing_labels = [0,1]
-    return repaired_missing_labels
+    The labels are NOT filled: a guessed label would teach the model wrong answers,
+    so these rows are removed instead. found_missing_labels comes from
+    find_missing_labels (list of index labels). Rows that were already removed
+    (e.g. by repair_duplicates) are skipped.
+    Returns the cleaned dataset (index labels of the remaining rows are kept).
+    """
+    print("-------------------------- Repair missing labels --------------------------")
+    rows_to_drop = dataset.index.intersection(found_missing_labels)
+    cleaned_dataset = dataset.drop(index=rows_to_drop)
+    print ("Dropped {} rows without label ({} found, {} already removed)...".format(
+        len(rows_to_drop), len(found_missing_labels), len(found_missing_labels) - len(rows_to_drop)))
+    return cleaned_dataset
 
 def repair_duplicates(dataset, found_duplicates):
     """Remove duplicate rows from the training data.
@@ -95,29 +101,35 @@ def repair_duplicates(dataset, found_duplicates):
         number_of_dropped_rows, number_of_duplicate_rows, len(found_duplicates)))
     return cleaned_dataset
 
-def repair_wrong_labels(found_wrong_labels):
-    # add docstring here
-    # TBD implement here also parameters needs to be added if needed
-    # info: correct the label (if the model is very sure) or drop the row. train only.
-    # TBD conflicting duplicates (from find_wrong_labels): drop ALL rows of a conflicting group,
-    #     not only the copies (keeping the first row keeps a random, possibly wrong label).
-    #     measured (3 seeds): drop whole groups 0.5808 vs. keep first 0.5776 vs. leave them 0.5783 macro F1
-    #     (within the noise, but the validation labels are noisy too, so the benefit is underestimated)
+def repair_wrong_labels(dataset, found_wrong_labels):
+    """Drop rows with wrong labels. train only.
 
-    # i.e. the repaired wrong labels are stored in a list with the row numbers
-    dataset_numbers = [0,1]
-    repaired_wrong_labels = [dataset_numbers]
-    return repaired_wrong_labels
+    found_wrong_labels comes from find_wrong_labels. Dropped are
+    - ALL rows of every conflicting group (keeping one would keep a random, possibly wrong label)
+    - all rows with a suspicious label (the label is not corrected, a wrong guess would hurt)
+    Rows that were already removed (e.g. by repair_duplicates) are skipped.
+    Returns the cleaned dataset (index labels of the remaining rows are kept).
+    """
+    print("-------------------------- Repair wrong labels --------------------------")
+    rows_to_drop = [row for group in found_wrong_labels["conflicting_groups"] for row in group]
+    rows_to_drop += found_wrong_labels["suspicious_rows"]
+    rows_to_drop = dataset.index.intersection(rows_to_drop)
+    cleaned_dataset = dataset.drop(index=rows_to_drop)
+    print ("Dropped {} rows with wrong labels...".format(len(rows_to_drop)))
+    return cleaned_dataset
 
-def repair_leakages(found_leakages):
-    # add docstring here
-    # TBD implement here also parameters needs to be added if needed
-    # info: drop the leaking columns in train, in test drop the same columns (the ones missing in train_clean).
+def repair_leakages(dataset, found_leakages):
+    """Drop the leaking columns. train + test.
 
-    # i.e. the repaired leakages are stored in a list with the row numbers
-    dataset_numbers = [0,1]
-    repaired_leakages = [dataset_numbers]
-    return repaired_leakages
+    train: found_leakages comes from find_leakages.
+    test: found_leakages = the columns that are missing in train_clean (see clean()),
+    so train and test always keep the same columns.
+    Returns the cleaned dataset.
+    """
+    print("-------------------------- Repair leakages --------------------------")
+    cleaned_dataset = dataset.drop(columns=found_leakages)
+    print ("Dropped {} columns: {}...".format(len(found_leakages), found_leakages))
+    return cleaned_dataset
 
 def repair_distributional_differences(found_distributional_differences):
     # add docstring here

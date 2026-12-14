@@ -1,5 +1,7 @@
 # imports of libs
 import numpy as np
+from lightgbm import LGBMClassifier
+from sklearn.model_selection import StratifiedKFold, cross_val_predict
 
 # private/ helper functions
 
@@ -30,6 +32,29 @@ def _feature_columns(dataset, schema, column_type=None):
             if column not in (schema["id"], schema["target"])
             and column in dataset.columns
             and (column_type is None or current_type == column_type)]
+
+def _group_identical_rows(dataset, schema, include_target):
+    """Return groups of rows that are identical in all compared columns.
+
+    schema["id"] and id-like columns are never compared (copies differ only there).
+    include_target=True:  the target is compared too -> real copies (find_duplicates).
+    include_target=False: features only -> also groups whose labels differ (find_wrong_labels).
+
+    Returns a list of groups (lists of index labels, sorted, first element = first occurrence).
+    Only groups with at least two rows are returned.
+    """
+    ignore = {schema["id"]} | set(_find_id_like_columns(dataset, schema))
+    if not include_target:
+        ignore.add(schema["target"])
+    compare_columns = [column for column in dataset.columns if column not in ignore]
+
+    # keep=False marks every row of a group, not only the copies
+    is_duplicate = dataset.duplicated(subset=compare_columns, keep=False)
+    duplicate_rows = dataset[is_duplicate]
+
+    # sort=False + dropna=False: groups in order of appearance, NaN counts as equal value
+    groups = duplicate_rows.groupby(compare_columns, sort=False, dropna=False).groups
+    return [[int(row) for row in sorted(group_rows)] for group_rows in groups.values()]
 
 # known unit conversion factors (wrong unit / right unit)
 _UNIT_FACTORS = {"feet instead of meters": 3.28084,
@@ -143,14 +168,19 @@ def find_missing_values(dataset, schema):
         print ("Found no missing values...")
     return found_missing_values
 
-def find_missing_labels(dataset):
-    # add docstring here
-    # TBD implement here also parameters needs to be added if needed
-    # info: empty cells in schema["target"]. none in our data, but the secret variant may have some. train only.
+def find_missing_labels(dataset, schema):
+    """Find rows without a label (empty cell in schema["target"]). train only.
 
-    # i.e. the found missing labels are stored in a list with the row numbers
-    dataset_numbers = [0,1]
-    found_missing_labels = [dataset_numbers]
+    Empty = NaN or a string that is empty / only whitespace. None in our data,
+    but the secret variant may have some.
+
+    Returns a list of index labels of dataset, e.g. [7, 120, 3051]
+    """
+    print("-------------------------- Find missing labels --------------------------")
+    labels = dataset[schema["target"]]
+    is_missing = labels.isna() | (labels.astype(str).str.strip() == "")
+    found_missing_labels = [int(row) for row in dataset.index[is_missing]]
+    print ("Found {} rows without label...".format(len(found_missing_labels)))
     return found_missing_labels
 
 def find_duplicates(dataset, schema):
@@ -168,51 +198,77 @@ def find_duplicates(dataset, schema):
     e.g. [[12, 87, 403], [55, 901]]
     """
     print("-------------------------- Find duplicates --------------------------")
-    ignore = {schema["id"]} | set(_find_id_like_columns(dataset, schema))
-    compare_columns = [column for column in dataset.columns if column not in ignore]
-
-    # keep=False marks every row of a duplicate group, not only the copies
-    is_duplicate = dataset.duplicated(subset=compare_columns, keep=False)
-    duplicate_rows = dataset[is_duplicate]
-
-    # sort=False + dropna=False: groups in order of appearance, NaN counts as equal value
-    groups = duplicate_rows.groupby(compare_columns, sort=False, dropna=False).groups
-    found_duplicates = [[int(row) for row in sorted(group_rows)] for group_rows in groups.values()]
+    found_duplicates = _group_identical_rows(dataset, schema, include_target=True)
 
     # copies = all rows of a group except the first one (the original)
     number_of_copies = sum(len(group) - 1 for group in found_duplicates)
     print ("Found {} duplicates (copies) in {} groups...".format(number_of_copies, len(found_duplicates)))
     return found_duplicates
 
-def find_wrong_labels(dataset):
-    # add docstring here
-    # TBD implement here also parameters needs to be added if needed
-    # info: a model that did NOT see the row in training (cross-validation) finds the label very unlikely
-    #       (e.g. class 1/2 labelled as 3-7). train only.
-    # TBD conflicting duplicates: rows with the same features but DIFFERENT labels are label errors
-    #     (at least one label is wrong, we do not know which one) -> find these groups here.
-    #     - same grouping as find_duplicates, but WITHOUT the target column in compare_columns
-    #       (ignore schema["id"] + _find_id_like_columns) -> move the grouping into a shared helper
-    #     - conflicting group = dataset.loc[group, schema["target"]].nunique() > 1
-    #     - in our data: 985 of 2004 groups conflict (random label noise of a few % would give only a few %),
-    #       so the conflicts were most likely injected together with the duplicates
-    #     - find_duplicates compares the target, so it leaves these groups untouched and the order
-    #       of the two steps does not matter
+# a label is suspicious if a model that did not see the row gives it less than _SUSPICIOUS_MAX_PROBABILITY
+# AND gives another class at least _SUSPICIOUS_MIN_OTHER (rare classes are often just "unsure", not wrong)
+_SUSPICIOUS_MAX_PROBABILITY = 0.05
+_SUSPICIOUS_MIN_OTHER = 0.9
 
-    # i.e. the found wrong labels are stored in a list with the row numbers
-    dataset_numbers = [0,1]
-    found_wrong_labels = [dataset_numbers]
-    return found_wrong_labels
+def find_wrong_labels(dataset, schema):
+    """Find rows whose label is (probably) wrong. train only.
 
-def find_leakages(dataset):
-    # add docstring here
-    # TBD implement here also parameters needs to be added if needed
-    # info: a column carries label information only in train, not in test (e.g. Survey_ID:
-    #       in train the label depends on it, in test it is random). train decides, test takes over.
+    Two kinds:
+    - conflicting duplicates: rows with the same features but DIFFERENT labels
+      (at least one label is wrong, we do not know which one).
+    - suspicious labels: cross-validation (cross_val_predict) gives for every row the
+      probability of each class from a model that did not see this row in training.
+      If the row's own label gets less than _SUSPICIOUS_MAX_PROBABILITY and another class
+      gets at least _SUSPICIOUS_MIN_OTHER, it is suspicious.
 
-    # i.e. the found leakages are stored in a list with the row numbers
-    dataset_numbers = [0,1]
-    found_leakages = [dataset_numbers]
+    Returns a dictionary {"conflicting_groups": [[index labels], ...], "suspicious_rows": [index labels]}
+    """
+    print("-------------------------- Find wrong labels --------------------------")
+    target = schema["target"]
+    labels = dataset[target]
+
+    # 1. conflicting duplicates
+    conflicting_groups = []
+    for group in _group_identical_rows(dataset, schema, include_target=False):
+        if labels.loc[group].nunique() > 1:
+            conflicting_groups.append(group)
+    conflicting_rows = [row for group in conflicting_groups for row in group]
+    print ("Found {} conflicting groups ({} rows)...".format(len(conflicting_groups), len(conflicting_rows)))
+
+    # 2. suspicious labels (rows of conflicting groups are removed anyway, id-like columns would leak the label)
+    checked = dataset[~dataset.index.isin(conflicting_rows) & labels.notna()]
+    id_like_columns = _find_id_like_columns(dataset, schema)
+    features = [column for column in _feature_columns(dataset, schema) if column not in id_like_columns]
+    model = LGBMClassifier(random_state=0, n_jobs=4, verbose=-1)
+    folds = StratifiedKFold(n_splits=5, shuffle=True, random_state=0)
+    probabilities = cross_val_predict(model, checked[features], checked[target], cv=folds, method="predict_proba")
+    classes = sorted(checked[target].unique())
+
+    suspicious_rows = []
+    for position, row in enumerate(checked.index):
+        label = checked[target].iloc[position]
+        own_probability = probabilities[position][classes.index(label)]
+        other_probabilities = [probability for other, probability in zip(classes, probabilities[position]) if other != label]
+        if own_probability < _SUSPICIOUS_MAX_PROBABILITY and max(other_probabilities) >= _SUSPICIOUS_MIN_OTHER:
+            suspicious_rows.append(int(row))
+    print ("Found {} suspicious labels in {} checked rows...".format(len(suspicious_rows), len(checked)))
+    suspicious_per_class = labels.loc[suspicious_rows].value_counts().sort_index()
+    for label, count in suspicious_per_class.items():
+        print ("  class {}: {} of {} rows suspicious".format(label, count, (labels == label).sum()))
+
+    return {"conflicting_groups": conflicting_groups, "suspicious_rows": suspicious_rows}
+
+def find_leakages(dataset, schema):
+    """Find columns that leak label information. train only.
+
+    A leaking column is id-like (almost every value unique, e.g. Survey_ID): in train it can
+    carry label information, in test it is useless. Uses _find_id_like_columns, no fixed names.
+
+    Returns a list of column names, e.g. ["Survey_ID"]
+    """
+    print("-------------------------- Find leakages --------------------------")
+    found_leakages = _find_id_like_columns(dataset, schema)
+    print ("Found {} leaking columns: {}...".format(len(found_leakages), found_leakages))
     return found_leakages
 
 def find_distributional_differences(train_dataset, test_dataset):
