@@ -271,15 +271,60 @@ def find_leakages(dataset, schema):
     print ("Found {} leaking columns: {}...".format(len(found_leakages), found_leakages))
     return found_leakages
 
-def find_distributional_differences(train_dataset, test_dataset):
-    # add docstring here
-    # TBD implement here also parameters needs to be added if needed
-    # info: a classifier tries to tell train and test apart, look at its most important columns
-    #       (e.g. Wilderness_Area_3: 1.6 % in train, 6.3 % in test). uses test, repairs train only.
+# a binary column counts as distributed differently if the share differs by at least this many
+# percentage points AND by at least this share relative to the test share (no fixed values from our data)
+_DISTRIBUTION_MIN_SHARE_DIFFERENCE = 0.005
+_DISTRIBUTION_MIN_RELATIVE_DIFFERENCE = 0.25
+# numeric columns are only reported, never repaired (a shifted median can also be a real difference)
+_DISTRIBUTION_MIN_NUMERIC_DEVIATION = 0.10
 
-    # i.e. the found distributional differences are stored in a list with the row numbers
-    dataset_numbers = [0,1]
-    found_distributional_differences = [dataset_numbers]
+def find_distributional_differences(train_dataset, test_dataset, schema):
+    """Find binary columns that are distributed differently in train and in test.
+
+    The test data (without labels) gives the target share, the training data is what gets repaired
+    later (never the other way round). Compared are the share of ones per binary column; numeric
+    columns are only reported, because a shifted median can be a real difference of the areas.
+    Thresholds are relative, so nothing is tied to our column names or values.
+
+    Returns a dictionary {"binary": {column: {"train": share, "test": share}},
+                         "numeric": {column: {"train": median, "test": median}}},
+    e.g. {"binary": {"Wilderness_Area_3": {"train": 0.016, "test": 0.063}}, "numeric": {}}
+    """
+    print("-------------------------- Find distributional differences --------------------------")
+    found_distributional_differences = {"binary": {}, "numeric": {}}
+    if test_dataset is None:
+        print("No test data handed in, nothing to compare...")
+        return found_distributional_differences
+
+    id_like_columns = set(_find_id_like_columns(train_dataset, schema))
+    for column, column_type in schema["columns"].items():
+        if column in (schema["id"], schema["target"]) or column in id_like_columns:
+            continue
+        if column not in train_dataset.columns or column not in test_dataset.columns:
+            continue
+        train_values = train_dataset[column].dropna()
+        test_values = test_dataset[column].dropna()
+        if train_values.empty or test_values.empty:
+            continue
+
+        if column_type == "binary":
+            train_share, test_share = float(train_values.mean()), float(test_values.mean())
+            difference = abs(train_share - test_share)
+            if (difference >= _DISTRIBUTION_MIN_SHARE_DIFFERENCE
+                    and difference >= _DISTRIBUTION_MIN_RELATIVE_DIFFERENCE * test_share):
+                found_distributional_differences["binary"][column] = {"train": train_share, "test": test_share}
+        elif column_type == "numeric":
+            train_median, test_median = float(train_values.median()), float(test_values.median())
+            if test_median != 0 and abs(train_median - test_median) >= _DISTRIBUTION_MIN_NUMERIC_DEVIATION * abs(test_median):
+                found_distributional_differences["numeric"][column] = {"train": train_median, "test": test_median}
+
+    for column, shares in found_distributional_differences["binary"].items():
+        print ("{}: {:.1%} in train, {:.1%} in test...".format(column, shares["train"], shares["test"]))
+    if not found_distributional_differences["binary"]:
+        print("Found no distributional differences in binary columns...")
+    for column, shares in found_distributional_differences["numeric"].items():
+        print ("{}: median {:.1f} in train, {:.1f} in test (reported only)...".format(
+            column, shares["train"], shares["test"]))
     return found_distributional_differences
 
 # this function is a placeholder for any other error finding functions that may be needed in the future

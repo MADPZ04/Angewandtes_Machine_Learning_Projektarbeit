@@ -41,7 +41,7 @@ def clean(df: pd.DataFrame, schema: dict, train_clean: pd.DataFrame | None = Non
         if "leakages" not in skip:
             leakages = errors_find.find_leakages(df, schema)
         if "distributional differences" not in skip:
-            distributional_differences = errors_find.find_distributional_differences(df, test)
+            distributional_differences = errors_find.find_distributional_differences(df, test, schema)
         # this function is a placeholder for any other error finding functions that may be needed in the future
         if "other" not in skip:
             other_errors = errors_find.find_other_errors(df)
@@ -64,7 +64,8 @@ def clean(df: pd.DataFrame, schema: dict, train_clean: pd.DataFrame | None = Non
         if "leakages" not in skip:
             df = errors_repair.repair_leakages(df, leakages)
         if "distributional differences" not in skip:
-            repaired_distributional_differences = errors_repair.repair_distributional_differences(distributional_differences)
+            # oversampling: adds copies of training rows, so the result has to be taken over into df
+            df = errors_repair.repair_distributional_differences(df, distributional_differences, schema)
         # this function is a placeholder for any other error finding functions that may be needed in the future
         if "other" not in skip:
             repaired_other_errors = errors_repair.repair_other_errors(other_errors)
@@ -83,6 +84,10 @@ def clean(df: pd.DataFrame, schema: dict, train_clean: pd.DataFrame | None = Non
         if "leakages" not in skip:
             # test takes over the decision of train: drop exactly the columns that train_clean no longer has
             leakages = [column for column in df.columns if train_clean is not None and column not in train_clean.columns]
+            # clean(test, schema) may also be called without train_clean: then find the id-like columns of test
+            for column in errors_find.find_leakages(df, schema):
+                if column not in leakages:
+                    leakages.append(column)
         # this function is a placeholder for any other error finding functions that may be needed in the future
         if "other" not in skip:
             other_errors = errors_find.find_other_errors(df)
