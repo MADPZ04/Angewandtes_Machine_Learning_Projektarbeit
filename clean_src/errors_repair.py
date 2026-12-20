@@ -1,5 +1,14 @@
 # imports of libs
 import numpy as np
+import pandas as pd
+
+# every class of the target keeps at least this share of the largest class after balancing
+# (macro F1 weights all classes equally: a class with 265 rows counts as much as one with 20 000)
+_MIN_CLASS_SHARE_OF_LARGEST = 0.10
+# one column never adds more than this share of the current rows (keeps runtime and overfitting in check)
+_MAX_ADDED_SHARE = 0.5
+# fixed seed: the same data always gives the same copies (the score stays reproducible)
+_REPAIR_RANDOM_STATE = 0
 
 # private/ helper functions
 
@@ -131,15 +140,56 @@ def repair_leakages(dataset, found_leakages):
     print ("Dropped {} columns: {}...".format(len(found_leakages), found_leakages))
     return cleaned_dataset
 
-def repair_distributional_differences(found_distributional_differences):
-    # add docstring here
-    # TBD implement here also parameters needs to be added if needed
-    # info: copy train rows that look like test more often (oversampling). train only, never copy test rows.
+def repair_distributional_differences(dataset, found_distributional_differences, schema):
+    """Oversample underrepresented groups and classes in the training data. train only.
 
-    # i.e. the repaired distributional differences are stored in a list with the row numbers
-    dataset_numbers = [0,1]
-    repaired_distributional_differences = [dataset_numbers]
-    return repaired_distributional_differences
+    Only rows of the training data are copied (with replacement), never test rows.
+    Two steps, in this order:
+    - columns: for every binary column that is rarer in train than in test (see
+      find_distributional_differences) rows with value 1 are copied until the share matches the test.
+    - classes: every class of schema["target"] is raised to at least
+      _MIN_CLASS_SHARE_OF_LARGEST of the largest class. macro F1 weights every class equally,
+      so a class with 265 rows counts as much as one with 20 000 rows.
+
+    found_distributional_differences comes from find_distributional_differences.
+    Returns the dataset with the copied rows appended (original rows keep their order).
+    """
+    print("-------------------------- Repair distributional differences --------------------------")
+    cleaned_dataset = dataset.copy()
+    parts = [cleaned_dataset]
+
+    for column, shares in found_distributional_differences.get("binary", {}).items():
+        if column not in cleaned_dataset.columns:
+            continue
+        rows_with_value = cleaned_dataset[cleaned_dataset[column] == 1]
+        if rows_with_value.empty:
+            continue
+        number_of_copies = int(round((shares["test"] - shares["train"]) * len(cleaned_dataset)))
+        number_of_copies = min(number_of_copies, int(_MAX_ADDED_SHARE * len(cleaned_dataset)))
+        if number_of_copies <= 0:
+            continue
+        parts.append(rows_with_value.sample(n=number_of_copies, replace=True, random_state=_REPAIR_RANDOM_STATE))
+        print ("Copied {} rows with {} = 1 ({:.1%} -> {:.1%} of the test share)...".format(
+            number_of_copies, column, shares["train"], shares["test"]))
+
+    # classes: compute the counts after the column oversampling, so both steps add up
+    target = schema["target"]
+    if target in cleaned_dataset.columns:
+        balanced_dataset = pd.concat(parts)
+        number_of_rows_per_class = balanced_dataset[target].value_counts()
+        minimum = int(_MIN_CLASS_SHARE_OF_LARGEST * number_of_rows_per_class.max())
+        for label, count in number_of_rows_per_class.items():
+            if count >= minimum:
+                continue
+            missing = minimum - count
+            rows_of_class = balanced_dataset[balanced_dataset[target] == label]
+            parts.append(rows_of_class.sample(n=missing, replace=True, random_state=_REPAIR_RANDOM_STATE))
+            print ("Copied {} rows of class {} ({} -> {})...".format(missing, label, count, count + missing))
+
+    repaired_dataset = pd.concat(parts).reset_index(drop=True)
+    print ("Oversampled {} rows ({} -> {})...".format(
+        len(repaired_dataset) - len(dataset), len(dataset), len(repaired_dataset)))
+    return repaired_dataset
 
 # this function is a placeholder for any other error finding functions that may be needed in the future
 def repair_other_errors(found_other_errors):
