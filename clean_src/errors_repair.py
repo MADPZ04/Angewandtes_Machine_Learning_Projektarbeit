@@ -15,12 +15,12 @@ _REPAIR_RANDOM_STATE = 0
 # public functions
 
 def repair_unit_errors(dataset, found_unit_errors):
-    """Convert rows stored in a wrong unit back (divide by the found factor). train + test.
+    """Rechnet Zeilen, die in einer falschen Einheit gespeichert sind, zurück (Division durch den gefundenen Faktor). train + test.
 
-    found_unit_errors comes from find_unit_errors. Rows that were already removed
-    (e.g. by repair_duplicates) are skipped. If all other values of the column are
-    whole numbers, the converted values are rounded to whole numbers as well.
-    Returns the cleaned dataset.
+    found_unit_errors kommt von find_unit_errors. Bereits entfernte Zeilen
+    (z. B. durch repair_duplicates) werden übersprungen. Sind alle anderen Werte der Spalte
+    ganze Zahlen, werden auch die umgerechneten Werte auf ganze Zahlen gerundet.
+    Gibt den bereinigten Datensatz zurück.
     """
     print("-------------------------- Repair unit errors --------------------------")
     cleaned_dataset = dataset.copy()
@@ -41,14 +41,14 @@ def repair_unit_errors(dataset, found_unit_errors):
     return cleaned_dataset
 
 def repair_missing_values(dataset, found_missing_values, schema, train_clean=None):
-    """Replace placeholders by NaN and fill all missing values. train + test.
+    """Ersetzt Platzhalter durch NaN und füllt alle fehlenden Werte auf. train + test.
 
-    missing values = feature columns only (without schema["target"], that is handled
-    by repair_missing_labels). found_missing_values comes from find_missing_values.
-    Fill value: median for numeric columns, most frequent value for binary columns.
-    train: fill values come from the dataset itself.
-    test:  fill values come from train_clean (never learn anything from test).
-    Returns the cleaned dataset.
+    Fehlende Werte = nur Feature-Spalten (ohne schema["target"], das übernimmt
+    repair_missing_labels). found_missing_values kommt von find_missing_values.
+    Füllwert: Median für numerische Spalten, häufigster Wert für binäre Spalten.
+    train: Füllwerte stammen aus dem Datensatz selbst.
+    test:  Füllwerte stammen aus train_clean (nie etwas aus test lernen).
+    Gibt den bereinigten Datensatz zurück.
     """
     print("-------------------------- Repair missing values --------------------------")
     cleaned_dataset = dataset.copy()
@@ -76,13 +76,13 @@ def repair_missing_values(dataset, found_missing_values, schema, train_clean=Non
     return cleaned_dataset
 
 def repair_missing_labels(dataset, found_missing_labels):
-    """Drop all rows without a label (empty cell in schema["target"]). train only.
+    """Entfernt alle Zeilen ohne Label (leere Zelle in schema["target"]). Nur train.
 
-    The labels are NOT filled: a guessed label would teach the model wrong answers,
-    so these rows are removed instead. found_missing_labels comes from
-    find_missing_labels (list of index labels). Rows that were already removed
-    (e.g. by repair_duplicates) are skipped.
-    Returns the cleaned dataset (index labels of the remaining rows are kept).
+    Die Labels werden NICHT aufgefüllt: ein geratenes Label würde dem Modell falsche Antworten
+    beibringen, deshalb werden diese Zeilen stattdessen entfernt. found_missing_labels kommt von
+    find_missing_labels (Liste von Index-Labels). Bereits entfernte Zeilen
+    (z. B. durch repair_duplicates) werden übersprungen.
+    Gibt den bereinigten Datensatz zurück (die Index-Labels der verbleibenden Zeilen bleiben erhalten).
     """
     print("-------------------------- Repair missing labels --------------------------")
     rows_to_drop = dataset.index.intersection(found_missing_labels)
@@ -92,12 +92,12 @@ def repair_missing_labels(dataset, found_missing_labels):
     return cleaned_dataset
 
 def repair_duplicates(dataset, found_duplicates):
-    """Remove duplicate rows from the training data.
+    """Entfernt doppelte Zeilen aus den Trainingsdaten.
 
-    found_duplicates comes from find_duplicates: a list of groups, the first
-    element of each group is the original and stays, all others are dropped.
-    Returns the cleaned dataset (index labels of the remaining rows are kept).
-    train only.
+    found_duplicates kommt von find_duplicates: eine Liste von Gruppen, das erste
+    Element jeder Gruppe ist das Original und bleibt, alle anderen werden entfernt.
+    Gibt den bereinigten Datensatz zurück (die Index-Labels der verbleibenden Zeilen bleiben erhalten).
+    Nur train.
     """
     print("-------------------------- Repair duplicates --------------------------")
     rows_to_drop = [row for group in found_duplicates for row in group[1:]]
@@ -111,13 +111,13 @@ def repair_duplicates(dataset, found_duplicates):
     return cleaned_dataset
 
 def repair_wrong_labels(dataset, found_wrong_labels):
-    """Drop rows with wrong labels. train only.
+    """Entfernt Zeilen mit falschen Labels. Nur train.
 
-    found_wrong_labels comes from find_wrong_labels. Dropped are
-    - ALL rows of every conflicting group (keeping one would keep a random, possibly wrong label)
-    - all rows with a suspicious label (the label is not corrected, a wrong guess would hurt)
-    Rows that were already removed (e.g. by repair_duplicates) are skipped.
-    Returns the cleaned dataset (index labels of the remaining rows are kept).
+    found_wrong_labels kommt von find_wrong_labels. Entfernt werden
+    - ALLE Zeilen jeder widersprüchlichen Gruppe (eine zu behalten hieße, ein zufälliges, evtl. falsches Label zu behalten)
+    - alle Zeilen mit einem verdächtigen Label (das Label wird nicht korrigiert, eine falsche Vermutung würde schaden)
+    Bereits entfernte Zeilen (z. B. durch repair_duplicates) werden übersprungen.
+    Gibt den bereinigten Datensatz zurück (die Index-Labels der verbleibenden Zeilen bleiben erhalten).
     """
     print("-------------------------- Repair wrong labels --------------------------")
     rows_to_drop = [row for group in found_wrong_labels["conflicting_groups"] for row in group]
@@ -128,12 +128,12 @@ def repair_wrong_labels(dataset, found_wrong_labels):
     return cleaned_dataset
 
 def repair_leakages(dataset, found_leakages):
-    """Drop the leaking columns. train + test.
+    """Entfernt die Leakage-Spalten. train + test.
 
-    train: found_leakages comes from find_leakages.
-    test: found_leakages = the columns that are missing in train_clean (see clean()),
-    so train and test always keep the same columns.
-    Returns the cleaned dataset.
+    train: found_leakages kommt von find_leakages.
+    test: found_leakages = die Spalten, die in train_clean fehlen (siehe clean()),
+    damit train und test immer dieselben Spalten behalten.
+    Gibt den bereinigten Datensatz zurück.
     """
     print("-------------------------- Repair leakages --------------------------")
     cleaned_dataset = dataset.drop(columns=found_leakages)
@@ -141,18 +141,18 @@ def repair_leakages(dataset, found_leakages):
     return cleaned_dataset
 
 def repair_distributional_differences(dataset, found_distributional_differences, schema):
-    """Oversample underrepresented groups and classes in the training data. train only.
+    """Oversampling von unterrepräsentierten Gruppen und Klassen in den Trainingsdaten. Nur train.
 
-    Only rows of the training data are copied (with replacement), never test rows.
-    Two steps, in this order:
-    - columns: for every binary column that is rarer in train than in test (see
-      find_distributional_differences) rows with value 1 are copied until the share matches the test.
-    - classes: every class of schema["target"] is raised to at least
-      _MIN_CLASS_SHARE_OF_LARGEST of the largest class. macro F1 weights every class equally,
-      so a class with 265 rows counts as much as one with 20 000 rows.
+    Es werden nur Zeilen der Trainingsdaten kopiert (mit Zurücklegen), nie Testzeilen.
+    Zwei Schritte, in dieser Reihenfolge:
+    - Spalten: für jede binäre Spalte, die in train seltener ist als in test (siehe
+      find_distributional_differences), werden Zeilen mit Wert 1 kopiert, bis der Anteil dem Test entspricht.
+    - Klassen: jede Klasse von schema["target"] wird auf mindestens
+      _MIN_CLASS_SHARE_OF_LARGEST der größten Klasse angehoben. Macro-F1 gewichtet jede Klasse gleich,
+      daher zählt eine Klasse mit 265 Zeilen genauso viel wie eine mit 20 000 Zeilen.
 
-    found_distributional_differences comes from find_distributional_differences.
-    Returns the dataset with the copied rows appended (original rows keep their order).
+    found_distributional_differences kommt von find_distributional_differences.
+    Gibt den Datensatz mit angehängten kopierten Zeilen zurück (die Originalzeilen behalten ihre Reihenfolge).
     """
     print("-------------------------- Repair distributional differences --------------------------")
     cleaned_dataset = dataset.copy()

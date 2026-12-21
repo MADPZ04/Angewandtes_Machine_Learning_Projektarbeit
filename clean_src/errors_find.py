@@ -10,10 +10,10 @@ from sklearn.model_selection import StratifiedKFold, cross_val_predict
 _ID_LIKE_UNIQUE_RATIO = 0.8
 
 def _find_id_like_columns(dataset, schema):
-    """Return the names of id-like columns (almost every value unique).
+    """Gibt die Namen der id-ähnlichen Spalten zurück (fast jeder Wert eindeutig).
 
-    schema["id"] and schema["target"] are not checked, only binary columns
-    are skipped (they can never be id-like).
+    schema["id"] und schema["target"] werden nicht geprüft, außerdem werden binäre
+    Spalten übersprungen (sie können nie id-ähnlich sein).
     """
     id_like_columns = []
     for column, column_type in schema["columns"].items():
@@ -27,21 +27,21 @@ def _find_id_like_columns(dataset, schema):
     return id_like_columns
 
 def _feature_columns(dataset, schema, column_type=None):
-    """Return the feature columns of dataset (no id, no target), optionally only one type ("numeric"/"binary")."""
+    """Gibt die Feature-Spalten von dataset zurück (ohne id, ohne target), optional nur eines Typs ("numeric"/"binary")."""
     return [column for column, current_type in schema["columns"].items()
             if column not in (schema["id"], schema["target"])
             and column in dataset.columns
             and (column_type is None or current_type == column_type)]
 
 def _group_identical_rows(dataset, schema, include_target):
-    """Return groups of rows that are identical in all compared columns.
+    """Gibt Gruppen von Zeilen zurück, die in allen verglichenen Spalten identisch sind.
 
-    schema["id"] and id-like columns are never compared (copies differ only there).
-    include_target=True:  the target is compared too -> real copies (find_duplicates).
-    include_target=False: features only -> also groups whose labels differ (find_wrong_labels).
+    schema["id"] und id-ähnliche Spalten werden nie verglichen (Kopien unterscheiden sich nur dort).
+    include_target=True:  das Target wird mitverglichen -> echte Kopien (find_duplicates).
+    include_target=False: nur Features -> auch Gruppen mit unterschiedlichen Labels (find_wrong_labels).
 
-    Returns a list of groups (lists of index labels, sorted, first element = first occurrence).
-    Only groups with at least two rows are returned.
+    Gibt eine Liste von Gruppen zurück (Listen von Index-Labels, sortiert, erstes Element = erstes Vorkommen).
+    Es werden nur Gruppen mit mindestens zwei Zeilen zurückgegeben.
     """
     ignore = {schema["id"]} | set(_find_id_like_columns(dataset, schema))
     if not include_target:
@@ -75,16 +75,16 @@ _PLACEHOLDER_MIN_SHARE_OF_OUTLIERS = 0.5
 
 # public functions
 def find_unit_errors(dataset, schema):
-    """Find numeric columns where some rows are stored in a wrong unit.
+    """Findet numerische Spalten, in denen einige Zeilen in einer falschen Einheit gespeichert sind.
 
-    Idea: such a column splits into two separate value groups (with an empty range
-    in between) and the upper group divided by a known factor lies in the range of
-    the lower group (e.g. Elevation partly in feet instead of meters, factor 3.28).
-    Only the upper half of the values is searched for the gap, the wrong unit is the minority.
-    id-like columns (e.g. Survey_ID) are skipped. train + test.
+    Idee: Eine solche Spalte zerfällt in zwei getrennte Wertegruppen (mit einem leeren Bereich
+    dazwischen), und die obere Gruppe geteilt durch einen bekannten Faktor liegt im Bereich
+    der unteren Gruppe (z. B. Elevation teilweise in Fuß statt Metern, Faktor 3.28).
+    Nur die obere Hälfte der Werte wird nach der Lücke durchsucht, die falsche Einheit ist die Minderheit.
+    id-ähnliche Spalten (z. B. Survey_ID) werden übersprungen. train + test.
 
-    Returns a dictionary {column: {"unit": name, "factor": factor, "rows": [index labels]}},
-    e.g. {"Elevation": {"unit": "feet instead of meters", "factor": 3.28084, "rows": [3, 17, ...]}}
+    Gibt ein Dictionary {Spalte: {"unit": Name, "factor": Faktor, "rows": [Index-Labels]}} zurück,
+    z. B. {"Elevation": {"unit": "feet instead of meters", "factor": 3.28084, "rows": [3, 17, ...]}}
     """
     print("-------------------------- Find unit errors --------------------------")
     id_like_columns = _find_id_like_columns(dataset, schema)
@@ -126,17 +126,17 @@ def find_unit_errors(dataset, schema):
     return found_unit_errors
 
 def find_missing_values(dataset, schema):
-    """Find missing values in the feature columns (no id, no target, see find_missing_labels).
+    """Findet fehlende Werte in den Feature-Spalten (ohne id, ohne target, siehe find_missing_labels).
 
-    Two kinds:
-    - real NaN
-    - hidden placeholders (numeric columns only, e.g. -999): one value lies far outside
-      the normal range of the column (Q1 - 3*IQR ... Q3 + 3*IQR), occurs often and makes
-      up most of the outliers of that column (single rare outliers are no placeholders).
+    Zwei Arten:
+    - echte NaN
+    - versteckte Platzhalter (nur numerische Spalten, z. B. -999): ein Wert liegt weit außerhalb
+      des normalen Bereichs der Spalte (Q1 - 3*IQR ... Q3 + 3*IQR), kommt oft vor und macht
+      den Großteil der Ausreißer dieser Spalte aus (einzelne seltene Ausreißer sind keine Platzhalter).
     train + test.
 
-    Returns a dictionary {column: {"placeholders": [values], "rows": [index labels]}},
-    e.g. {"Hillshade_3pm": {"placeholders": [-999.0], "rows": [5, 42, ...]}}
+    Gibt ein Dictionary {Spalte: {"placeholders": [Werte], "rows": [Index-Labels]}} zurück,
+    z. B. {"Hillshade_3pm": {"placeholders": [-999.0], "rows": [5, 42, ...]}}
     """
     print("-------------------------- Find missing values --------------------------")
     found_missing_values = {}
@@ -169,12 +169,12 @@ def find_missing_values(dataset, schema):
     return found_missing_values
 
 def find_missing_labels(dataset, schema):
-    """Find rows without a label (empty cell in schema["target"]). train only.
+    """Findet Zeilen ohne Label (leere Zelle in schema["target"]). Nur train.
 
-    Empty = NaN or a string that is empty / only whitespace. None in our data,
-    but the secret variant may have some.
+    Leer = NaN oder ein String, der leer ist / nur aus Leerzeichen besteht. In unseren Daten
+    gibt es keine, aber die geheime Variante könnte welche enthalten.
 
-    Returns a list of index labels of dataset, e.g. [7, 120, 3051]
+    Gibt eine Liste von Index-Labels von dataset zurück, z. B. [7, 120, 3051]
     """
     print("-------------------------- Find missing labels --------------------------")
     labels = dataset[schema["target"]]
@@ -184,18 +184,18 @@ def find_missing_labels(dataset, schema):
     return found_missing_labels
 
 def find_duplicates(dataset, schema):
-    """Find groups of identical rows in the training data.
+    """Findet Gruppen identischer Zeilen in den Trainingsdaten.
 
-    All columns are compared except the id column (schema["id"]) and id-like
-    columns (e.g. Survey_ID, found by _find_id_like_columns), because the
-    copies differ only there. The target column IS compared: only real copies
-    (same features AND same label) are found here. Groups with the same features
-    but different labels are label errors and belong to find_wrong_labels.
+    Verglichen werden alle Spalten außer der id-Spalte (schema["id"]) und id-ähnlichen
+    Spalten (z. B. Survey_ID, gefunden von _find_id_like_columns), da sich die
+    Kopien nur dort unterscheiden. Die Target-Spalte WIRD verglichen: hier werden nur echte
+    Kopien (gleiche Features UND gleiches Label) gefunden. Gruppen mit gleichen Features,
+    aber unterschiedlichen Labels sind Labelfehler und gehören zu find_wrong_labels.
 
-    Returns a list of groups, each group is a list of index labels of dataset.
-    The first element of a group is the first occurrence ("original", stays),
-    all following elements are the copies that can be removed.
-    e.g. [[12, 87, 403], [55, 901]]
+    Gibt eine Liste von Gruppen zurück, jede Gruppe ist eine Liste von Index-Labels von dataset.
+    Das erste Element einer Gruppe ist das erste Vorkommen ("Original", bleibt erhalten),
+    alle folgenden Elemente sind die Kopien, die entfernt werden können.
+    z. B. [[12, 87, 403], [55, 901]]
     """
     print("-------------------------- Find duplicates --------------------------")
     found_duplicates = _group_identical_rows(dataset, schema, include_target=True)
@@ -211,17 +211,17 @@ _SUSPICIOUS_MAX_PROBABILITY = 0.05
 _SUSPICIOUS_MIN_OTHER = 0.9
 
 def find_wrong_labels(dataset, schema):
-    """Find rows whose label is (probably) wrong. train only.
+    """Findet Zeilen, deren Label (wahrscheinlich) falsch ist. Nur train.
 
-    Two kinds:
-    - conflicting duplicates: rows with the same features but DIFFERENT labels
-      (at least one label is wrong, we do not know which one).
-    - suspicious labels: cross-validation (cross_val_predict) gives for every row the
-      probability of each class from a model that did not see this row in training.
-      If the row's own label gets less than _SUSPICIOUS_MAX_PROBABILITY and another class
-      gets at least _SUSPICIOUS_MIN_OTHER, it is suspicious.
+    Zwei Arten:
+    - widersprüchliche Duplikate: Zeilen mit gleichen Features, aber UNTERSCHIEDLICHEN Labels
+      (mindestens ein Label ist falsch, wir wissen nicht, welches).
+    - verdächtige Labels: die Kreuzvalidierung (cross_val_predict) liefert für jede Zeile die
+      Wahrscheinlichkeit jeder Klasse von einem Modell, das diese Zeile im Training nicht gesehen hat.
+      Bekommt das eigene Label der Zeile weniger als _SUSPICIOUS_MAX_PROBABILITY und eine andere Klasse
+      mindestens _SUSPICIOUS_MIN_OTHER, gilt die Zeile als verdächtig.
 
-    Returns a dictionary {"conflicting_groups": [[index labels], ...], "suspicious_rows": [index labels]}
+    Gibt ein Dictionary {"conflicting_groups": [[Index-Labels], ...], "suspicious_rows": [Index-Labels]} zurück
     """
     print("-------------------------- Find wrong labels --------------------------")
     target = schema["target"]
@@ -259,12 +259,12 @@ def find_wrong_labels(dataset, schema):
     return {"conflicting_groups": conflicting_groups, "suspicious_rows": suspicious_rows}
 
 def find_leakages(dataset, schema):
-    """Find columns that leak label information. train only.
+    """Findet Spalten, die Label-Informationen verraten (Leakage). Nur train.
 
-    A leaking column is id-like (almost every value unique, e.g. Survey_ID): in train it can
-    carry label information, in test it is useless. Uses _find_id_like_columns, no fixed names.
+    Eine Leakage-Spalte ist id-ähnlich (fast jeder Wert eindeutig, z. B. Survey_ID): in train kann sie
+    Label-Informationen tragen, in test ist sie nutzlos. Nutzt _find_id_like_columns, keine festen Namen.
 
-    Returns a list of column names, e.g. ["Survey_ID"]
+    Gibt eine Liste von Spaltennamen zurück, z. B. ["Survey_ID"]
     """
     print("-------------------------- Find leakages --------------------------")
     found_leakages = _find_id_like_columns(dataset, schema)
@@ -279,16 +279,16 @@ _DISTRIBUTION_MIN_RELATIVE_DIFFERENCE = 0.25
 _DISTRIBUTION_MIN_NUMERIC_DEVIATION = 0.10
 
 def find_distributional_differences(train_dataset, test_dataset, schema):
-    """Find binary columns that are distributed differently in train and in test.
+    """Findet binäre Spalten, die in train und in test unterschiedlich verteilt sind.
 
-    The test data (without labels) gives the target share, the training data is what gets repaired
-    later (never the other way round). Compared are the share of ones per binary column; numeric
-    columns are only reported, because a shifted median can be a real difference of the areas.
-    Thresholds are relative, so nothing is tied to our column names or values.
+    Die Testdaten (ohne Labels) geben den Zielanteil vor, die Trainingsdaten werden später
+    repariert (nie umgekehrt). Verglichen wird der Anteil der Einsen pro binärer Spalte; numerische
+    Spalten werden nur gemeldet, da ein verschobener Median ein echter Unterschied der Gebiete sein kann.
+    Die Schwellenwerte sind relativ, damit nichts an unsere Spaltennamen oder Werte gebunden ist.
 
-    Returns a dictionary {"binary": {column: {"train": share, "test": share}},
-                         "numeric": {column: {"train": median, "test": median}}},
-    e.g. {"binary": {"Wilderness_Area_3": {"train": 0.016, "test": 0.063}}, "numeric": {}}
+    Gibt ein Dictionary {"binary": {Spalte: {"train": Anteil, "test": Anteil}},
+                         "numeric": {Spalte: {"train": Median, "test": Median}}} zurück,
+    z. B. {"binary": {"Wilderness_Area_3": {"train": 0.016, "test": 0.063}}, "numeric": {}}
     """
     print("-------------------------- Find distributional differences --------------------------")
     found_distributional_differences = {"binary": {}, "numeric": {}}
