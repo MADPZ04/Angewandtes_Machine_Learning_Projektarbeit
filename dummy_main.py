@@ -8,8 +8,11 @@ from pathlib import Path
 import pandas as pd
 from sklearn.model_selection import StratifiedGroupKFold
 
-from clean_src import errors_find
-from clean_src.clean import clean, get_skip_list
+#from clean_src import errors_find
+#from clean_src.clean import clean, get_skip_list
+
+import clean as errors_find
+from clean import clean, get_skip_list
 
 DATA_DIR = Path(__file__).parent / "docs" / "team_01"
 
