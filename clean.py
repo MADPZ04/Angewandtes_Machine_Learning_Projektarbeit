@@ -289,6 +289,8 @@ _UNIT_FACTOR_TOLERANCE = 0.05
 _PLACEHOLDER_IQR_FACTOR = 3
 _PLACEHOLDER_MIN_COUNT = 20
 _PLACEHOLDER_MIN_SHARE_OF_OUTLIERS = 0.5
+# second rule: a negative value that occurs at least _PLACEHOLDER_MIN_COUNT times in a column
+# that has no other negative values is a placeholder, even inside the IQR fences (e.g. -999 in a distance)
 
 # public functions
 def find_unit_errors(dataset, schema):
@@ -350,6 +352,9 @@ def find_missing_values(dataset, schema):
     - versteckte Platzhalter (nur numerische Spalten, z. B. -999): ein Wert liegt weit außerhalb
       des normalen Bereichs der Spalte (Q1 - 3*IQR ... Q3 + 3*IQR), kommt oft vor und macht
       den Großteil der Ausreißer dieser Spalte aus (einzelne seltene Ausreißer sind keine Platzhalter).
+    - zweite Regel (nur numerische Spalten): ein negativer Wert, der mindestens _PLACEHOLDER_MIN_COUNT-mal
+      vorkommt, während alle anderen Werte der Spalte nicht negativ sind (z. B. -999 in einer Entfernung,
+      auch wenn er innerhalb der IQR-Grenzen liegt). Spalten mit echten negativen Werten sind nicht betroffen.
     train + test.
 
     Gibt ein Dictionary {Spalte: {"placeholders": [Werte], "rows": [Index-Labels]}} zurück,
@@ -371,6 +376,11 @@ def find_missing_values(dataset, schema):
             outliers = values[(values < lower_fence) | (values > upper_fence)]
             for value, count in outliers.value_counts().items():
                 if count >= _PLACEHOLDER_MIN_COUNT and count >= _PLACEHOLDER_MIN_SHARE_OF_OUTLIERS * len(outliers):
+                    placeholders.append(float(value))
+            # second rule: negative value in a column without other negative values
+            for value, count in values[values < 0].value_counts().items():
+                other_negatives = ((values < 0) & (values != value)).sum()
+                if count >= _PLACEHOLDER_MIN_COUNT and other_negatives == 0 and float(value) not in placeholders:
                     placeholders.append(float(value))
             is_missing = is_missing | values.isin(placeholders)
 
@@ -423,11 +433,11 @@ def find_duplicates(dataset, schema):
     return found_duplicates
 
 # a label is suspicious if a model that did not see the row gives it less than _SUSPICIOUS_MAX_PROBABILITY
-# AND gives another class at least _SUSPICIOUS_MIN_OTHER (rare classes are often just "unsure", not wrong)
+# (strict, default). careful variant (strict=False): AND another class must get at least _SUSPICIOUS_MIN_OTHER
 _SUSPICIOUS_MAX_PROBABILITY = 0.05
 _SUSPICIOUS_MIN_OTHER = 0.9
 
-def find_wrong_labels(dataset, schema):
+def find_wrong_labels(dataset, schema, strict=True):
     """Findet Zeilen, deren Label (wahrscheinlich) falsch ist. Nur train.
 
     Zwei Arten:
@@ -437,6 +447,12 @@ def find_wrong_labels(dataset, schema):
       Wahrscheinlichkeit jeder Klasse von einem Modell, das diese Zeile im Training nicht gesehen hat.
       Bekommt das eigene Label der Zeile weniger als _SUSPICIOUS_MAX_PROBABILITY und eine andere Klasse
       mindestens _SUSPICIOUS_MIN_OTHER, gilt die Zeile als verdächtig.
+
+    strict=True (Standard, streng, so läuft clean()): nur das eigene Label < _SUSPICIOUS_MAX_PROBABILITY
+    zählt, die andere Klasse muss nicht sicher sein. Fand in evaluation.py deutlich mehr falsche Labels
+    (Recall ca. 0.8 statt 0.06 bei eingebautem Rauschen), mit mehr Fehlalarmen in kleinen Klassen.
+    strict=False (vorsichtig): zusätzlich muss eine andere Klasse mindestens _SUSPICIOUS_MIN_OTHER bekommen.
+    Der Parameter bleibt, damit evaluation.py beide Varianten vergleichen kann.
 
     Gibt ein Dictionary {"conflicting_groups": [[Index-Labels], ...], "suspicious_rows": [Index-Labels]} zurück
     """
@@ -466,7 +482,8 @@ def find_wrong_labels(dataset, schema):
         label = checked[target].iloc[position]
         own_probability = probabilities[position][classes.index(label)]
         other_probabilities = [probability for other, probability in zip(classes, probabilities[position]) if other != label]
-        if own_probability < _SUSPICIOUS_MAX_PROBABILITY and max(other_probabilities) >= _SUSPICIOUS_MIN_OTHER:
+        other_is_confident = strict or max(other_probabilities) >= _SUSPICIOUS_MIN_OTHER
+        if own_probability < _SUSPICIOUS_MAX_PROBABILITY and other_is_confident:
             suspicious_rows.append(int(row))
     print ("Found {} suspicious labels in {} checked rows...".format(len(suspicious_rows), len(checked)))
     suspicious_per_class = labels.loc[suspicious_rows].value_counts().sort_index()

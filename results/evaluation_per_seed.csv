@@ -1,0 +1,121 @@
+base,error,class,rows_in_class,injected,precision,recall,f1,tp,fp,fn,seed,unit_column,placeholder_column
+train.csv cleaned,unit errors,all,,300,1.0,1.0,1.0,300,0,0,0,Hillshade_Noon,Hillshade_9am
+train.csv cleaned,placeholders,all,,300,1.0,1.0,1.0,300,0,0,0,Hillshade_Noon,Hillshade_9am
+train.csv cleaned,duplicates,all,,300,1.0,1.0,1.0,300,0,0,0,Hillshade_Noon,Hillshade_9am
+train.csv cleaned,label noise (careful),all,47880.0,2379,0.9035532994923858,0.0748213535098781,0.13819875776397517,178,19,2201,0,Hillshade_Noon,Hillshade_9am
+train.csv cleaned,label noise (careful),1,22881.0,1123,0.9920634920634921,0.11130899376669635,0.200160128102482,125,1,998,0,Hillshade_Noon,Hillshade_9am
+train.csv cleaned,label noise (careful),2,20134.0,1006,0.2,0.0009940357852882703,0.001978239366963402,1,4,1005,0,Hillshade_Noon,Hillshade_9am
+train.csv cleaned,label noise (careful),3,1687.0,87,0.967741935483871,0.3448275862068966,0.5084745762711865,30,1,57,0,Hillshade_Noon,Hillshade_9am
+train.csv cleaned,label noise (careful),4,48.0,6,0.3333333333333333,0.16666666666666666,0.2222222222222222,1,2,5,0,Hillshade_Noon,Hillshade_9am
+train.csv cleaned,label noise (careful),5,683.0,36,0.6666666666666666,0.05555555555555555,0.10256410256410256,2,1,34,0,Hillshade_Noon,Hillshade_9am
+train.csv cleaned,label noise (careful),6,825.0,37,0.2222222222222222,0.05405405405405406,0.08695652173913043,2,7,35,0,Hillshade_Noon,Hillshade_9am
+train.csv cleaned,label noise (careful),7,1622.0,84,0.85,0.20238095238095238,0.3269230769230769,17,3,67,0,Hillshade_Noon,Hillshade_9am
+train.csv cleaned,label noise (strict),all,47880.0,2379,0.916945107398568,0.8074821353509878,0.8587393831023692,1921,174,458,0,Hillshade_Noon,Hillshade_9am
+train.csv cleaned,label noise (strict),1,22881.0,1123,0.98914223669924,0.811219946571683,0.8913894324853229,911,10,212,0,Hillshade_Noon,Hillshade_9am
+train.csv cleaned,label noise (strict),2,20134.0,1006,0.9855769230769231,0.8151093439363817,0.8922742110990206,820,12,186,0,Hillshade_Noon,Hillshade_9am
+train.csv cleaned,label noise (strict),3,1687.0,87,0.8333333333333334,0.7471264367816092,0.787878787878788,65,13,22,0,Hillshade_Noon,Hillshade_9am
+train.csv cleaned,label noise (strict),4,48.0,6,0.5555555555555556,0.8333333333333334,0.6666666666666667,5,4,1,0,Hillshade_Noon,Hillshade_9am
+train.csv cleaned,label noise (strict),5,683.0,36,0.23469387755102042,0.6388888888888888,0.34328358208955223,23,75,13,0,Hillshade_Noon,Hillshade_9am
+train.csv cleaned,label noise (strict),6,825.0,37,0.3880597014925373,0.7027027027027027,0.5,26,41,11,0,Hillshade_Noon,Hillshade_9am
+train.csv cleaned,label noise (strict),7,1622.0,84,0.7888888888888889,0.8452380952380952,0.8160919540229884,71,19,13,0,Hillshade_Noon,Hillshade_9am
+train.csv cleaned,leakage,all,,1,1.0,1.0,1.0,1,0,0,0,Hillshade_Noon,Hillshade_9am
+train.csv cleaned,unit errors,all,,300,0.0,0.0,0.0,0,0,300,1,Vertical_Distance_To_Hydrology,Horizontal_Distance_To_Roadways
+train.csv cleaned,placeholders,all,,300,1.0,1.0,1.0,300,0,0,1,Vertical_Distance_To_Hydrology,Horizontal_Distance_To_Roadways
+train.csv cleaned,duplicates,all,,300,1.0,1.0,1.0,300,0,0,1,Vertical_Distance_To_Hydrology,Horizontal_Distance_To_Roadways
+train.csv cleaned,label noise (careful),all,47880.0,2379,0.8995433789954338,0.08280790248003363,0.15165511932255582,197,22,2182,1,Vertical_Distance_To_Hydrology,Horizontal_Distance_To_Roadways
+train.csv cleaned,label noise (careful),1,22852.0,1139,0.9852941176470589,0.11764705882352941,0.21019607843137253,134,2,1005,1,Vertical_Distance_To_Hydrology,Horizontal_Distance_To_Roadways
+train.csv cleaned,label noise (careful),2,20158.0,1001,0.2222222222222222,0.001998001998001998,0.0039603960396039604,2,7,999,1,Vertical_Distance_To_Hydrology,Horizontal_Distance_To_Roadways
+train.csv cleaned,label noise (careful),3,1689.0,87,1.0,0.3448275862068966,0.5128205128205129,30,0,57,1,Vertical_Distance_To_Hydrology,Horizontal_Distance_To_Roadways
+train.csv cleaned,label noise (careful),4,48.0,1,0.0,0.0,0.0,0,4,1,1,Vertical_Distance_To_Hydrology,Horizontal_Distance_To_Roadways
+train.csv cleaned,label noise (careful),5,679.0,31,0.75,0.0967741935483871,0.1714285714285714,3,1,28,1,Vertical_Distance_To_Hydrology,Horizontal_Distance_To_Roadways
+train.csv cleaned,label noise (careful),6,829.0,33,0.3333333333333333,0.09090909090909091,0.14285714285714288,3,6,30,1,Vertical_Distance_To_Hydrology,Horizontal_Distance_To_Roadways
+train.csv cleaned,label noise (careful),7,1625.0,87,0.9259259259259259,0.28735632183908044,0.4385964912280702,25,2,62,1,Vertical_Distance_To_Hydrology,Horizontal_Distance_To_Roadways
+train.csv cleaned,label noise (strict),all,47880.0,2379,0.9097320169252469,0.8133669609079445,0.8588548601864181,1935,192,444,1,Vertical_Distance_To_Hydrology,Horizontal_Distance_To_Roadways
+train.csv cleaned,label noise (strict),1,22852.0,1139,0.9861849096705633,0.8147497805092186,0.8923076923076922,928,13,211,1,Vertical_Distance_To_Hydrology,Horizontal_Distance_To_Roadways
+train.csv cleaned,label noise (strict),2,20158.0,1001,0.9819059107358263,0.8131868131868132,0.8896174863387979,814,15,187,1,Vertical_Distance_To_Hydrology,Horizontal_Distance_To_Roadways
+train.csv cleaned,label noise (strict),3,1689.0,87,0.7659574468085106,0.8275862068965517,0.7955801104972374,72,22,15,1,Vertical_Distance_To_Hydrology,Horizontal_Distance_To_Roadways
+train.csv cleaned,label noise (strict),4,48.0,1,0.125,1.0,0.2222222222222222,1,7,0,1,Vertical_Distance_To_Hydrology,Horizontal_Distance_To_Roadways
+train.csv cleaned,label noise (strict),5,679.0,31,0.23404255319148937,0.7096774193548387,0.352,22,72,9,1,Vertical_Distance_To_Hydrology,Horizontal_Distance_To_Roadways
+train.csv cleaned,label noise (strict),6,829.0,33,0.4375,0.6363636363636364,0.5185185185185185,21,27,12,1,Vertical_Distance_To_Hydrology,Horizontal_Distance_To_Roadways
+train.csv cleaned,label noise (strict),7,1625.0,87,0.6814159292035398,0.8850574712643678,0.77,77,36,10,1,Vertical_Distance_To_Hydrology,Horizontal_Distance_To_Roadways
+train.csv cleaned,leakage,all,,1,1.0,1.0,1.0,1,0,0,1,Vertical_Distance_To_Hydrology,Horizontal_Distance_To_Roadways
+train.csv cleaned,unit errors,all,,300,0.0,0.0,0.0,0,0,300,2,Slope,Hillshade_Noon
+train.csv cleaned,placeholders,all,,300,1.0,1.0,1.0,300,0,0,2,Slope,Hillshade_Noon
+train.csv cleaned,duplicates,all,,300,1.0,1.0,1.0,300,0,0,2,Slope,Hillshade_Noon
+train.csv cleaned,label noise (careful),all,47880.0,2379,0.883248730964467,0.07313997477931904,0.13509316770186333,174,23,2205,2,Slope,Hillshade_Noon
+train.csv cleaned,label noise (careful),1,22868.0,1154,0.9747899159663865,0.10051993067590988,0.18224666142969365,116,3,1038,2,Slope,Hillshade_Noon
+train.csv cleaned,label noise (careful),2,20144.0,989,0.2222222222222222,0.0020222446916076846,0.004008016032064129,2,7,987,2,Slope,Hillshade_Noon
+train.csv cleaned,label noise (careful),3,1689.0,86,0.96875,0.36046511627906974,0.5254237288135593,31,1,55,2,Slope,Hillshade_Noon
+train.csv cleaned,label noise (careful),4,48.0,3,1.0,0.3333333333333333,0.5,1,0,2,2,Slope,Hillshade_Noon
+train.csv cleaned,label noise (careful),5,682.0,43,0.8333333333333334,0.11627906976744186,0.20408163265306123,5,1,38,2,Slope,Hillshade_Noon
+train.csv cleaned,label noise (careful),6,829.0,36,0.14285714285714285,0.027777777777777776,0.046511627906976744,1,6,35,2,Slope,Hillshade_Noon
+train.csv cleaned,label noise (careful),7,1620.0,68,0.782608695652174,0.2647058823529412,0.3956043956043956,18,5,50,2,Slope,Hillshade_Noon
+train.csv cleaned,label noise (strict),all,47880.0,2379,0.9156118143459916,0.8209331651954602,0.8656914893617021,1953,180,426,2,Slope,Hillshade_Noon
+train.csv cleaned,label noise (strict),1,22868.0,1154,0.9877300613496932,0.8370883882149047,0.9061913696060037,966,12,188,2,Slope,Hillshade_Noon
+train.csv cleaned,label noise (strict),2,20144.0,989,0.9816849816849816,0.8129423660262892,0.8893805309734514,804,15,185,2,Slope,Hillshade_Noon
+train.csv cleaned,label noise (strict),3,1689.0,86,0.7802197802197802,0.8255813953488372,0.8022598870056498,71,20,15,2,Slope,Hillshade_Noon
+train.csv cleaned,label noise (strict),4,48.0,3,0.25,0.6666666666666666,0.36363636363636365,2,6,1,2,Slope,Hillshade_Noon
+train.csv cleaned,label noise (strict),5,682.0,43,0.29,0.6744186046511628,0.4055944055944056,29,71,14,2,Slope,Hillshade_Noon
+train.csv cleaned,label noise (strict),6,829.0,36,0.43333333333333335,0.7222222222222222,0.5416666666666666,26,34,10,2,Slope,Hillshade_Noon
+train.csv cleaned,label noise (strict),7,1620.0,68,0.7142857142857143,0.8088235294117647,0.7586206896551725,55,22,13,2,Slope,Hillshade_Noon
+train.csv cleaned,leakage,all,,1,1.0,1.0,1.0,1,0,0,2,Slope,Hillshade_Noon
+original covtype,unit errors,all,,300,1.0,1.0,1.0,300,0,0,0,Hillshade_Noon,Hillshade_9am
+original covtype,placeholders,all,,300,1.0,1.0,1.0,300,0,0,0,Hillshade_Noon,Hillshade_9am
+original covtype,duplicates,all,,300,1.0,1.0,1.0,300,0,0,0,Hillshade_Noon,Hillshade_9am
+original covtype,label noise (careful),all,50300.0,2500,0.8953229398663697,0.1608,0.27263479145473046,402,47,2098,0,Hillshade_Noon,Hillshade_9am
+original covtype,label noise (careful),1,18234.0,881,0.8913043478260869,0.13961407491486946,0.24141315014720313,123,15,758,0,Hillshade_Noon,Hillshade_9am
+original covtype,label noise (careful),2,24648.0,1238,0.9683257918552036,0.172859450726979,0.29335161069225496,214,7,1024,0,Hillshade_Noon,Hillshade_9am
+original covtype,label noise (careful),3,3064.0,173,0.9210526315789473,0.2023121387283237,0.3317535545023697,35,3,138,0,Hillshade_Noon,Hillshade_9am
+original covtype,label noise (careful),4,262.0,10,0.4,0.2,0.26666666666666666,2,3,8,0,Hillshade_Noon,Hillshade_9am
+original covtype,label noise (careful),5,797.0,39,0.21428571428571427,0.07692307692307693,0.11320754716981134,3,11,36,0,Hillshade_Noon,Hillshade_9am
+original covtype,label noise (careful),6,1503.0,66,0.6666666666666666,0.030303030303030304,0.057971014492753624,2,1,64,0,Hillshade_Noon,Hillshade_9am
+original covtype,label noise (careful),7,1792.0,93,0.7666666666666667,0.24731182795698925,0.37398373983739835,23,7,70,0,Hillshade_Noon,Hillshade_9am
+original covtype,label noise (strict),all,50300.0,2500,0.8857878917990554,0.8252,0.8544212052184719,2063,266,437,0,Hillshade_Noon,Hillshade_9am
+original covtype,label noise (strict),1,18234.0,881,0.961436170212766,0.8206583427922814,0.8854868340477647,723,29,158,0,Hillshade_Noon,Hillshade_9am
+original covtype,label noise (strict),2,24648.0,1238,0.9812909260991581,0.8473344103392568,0.9094061551798872,1049,20,189,0,Hillshade_Noon,Hillshade_9am
+original covtype,label noise (strict),3,3064.0,173,0.8843537414965986,0.7514450867052023,0.8125,130,17,43,0,Hillshade_Noon,Hillshade_9am
+original covtype,label noise (strict),4,262.0,10,0.22580645161290322,0.7,0.3414634146341463,7,24,3,0,Hillshade_Noon,Hillshade_9am
+original covtype,label noise (strict),5,797.0,39,0.23255813953488372,0.7692307692307693,0.3571428571428571,30,99,9,0,Hillshade_Noon,Hillshade_9am
+original covtype,label noise (strict),6,1503.0,66,0.618421052631579,0.7121212121212122,0.6619718309859155,47,29,19,0,Hillshade_Noon,Hillshade_9am
+original covtype,label noise (strict),7,1792.0,93,0.616,0.8279569892473119,0.7064220183486238,77,48,16,0,Hillshade_Noon,Hillshade_9am
+original covtype,leakage,all,,1,1.0,1.0,1.0,1,0,0,0,Hillshade_Noon,Hillshade_9am
+original covtype,unit errors,all,,300,0.0,0.0,0.0,0,0,300,1,Vertical_Distance_To_Hydrology,Horizontal_Distance_To_Roadways
+original covtype,placeholders,all,,300,1.0,1.0,1.0,300,0,0,1,Vertical_Distance_To_Hydrology,Horizontal_Distance_To_Roadways
+original covtype,duplicates,all,,300,1.0,1.0,1.0,300,0,0,1,Vertical_Distance_To_Hydrology,Horizontal_Distance_To_Roadways
+original covtype,label noise (careful),all,50300.0,2500,0.8859857482185273,0.1492,0.2553919890448476,373,48,2127,1,Vertical_Distance_To_Hydrology,Horizontal_Distance_To_Roadways
+original covtype,label noise (careful),1,18241.0,909,0.9007633587786259,0.12981298129812982,0.22692307692307692,118,13,791,1,Vertical_Distance_To_Hydrology,Horizontal_Distance_To_Roadways
+original covtype,label noise (careful),2,24650.0,1223,0.9611650485436893,0.16189697465249386,0.27711686494051785,198,8,1025,1,Vertical_Distance_To_Hydrology,Horizontal_Distance_To_Roadways
+original covtype,label noise (careful),3,3066.0,170,0.7857142857142857,0.12941176470588237,0.22222222222222227,22,6,148,1,Vertical_Distance_To_Hydrology,Horizontal_Distance_To_Roadways
+original covtype,label noise (careful),4,261.0,9,0.7142857142857143,0.5555555555555556,0.6250000000000001,5,2,4,1,Vertical_Distance_To_Hydrology,Horizontal_Distance_To_Roadways
+original covtype,label noise (careful),5,793.0,39,0.3333333333333333,0.10256410256410256,0.15686274509803919,4,8,35,1,Vertical_Distance_To_Hydrology,Horizontal_Distance_To_Roadways
+original covtype,label noise (careful),6,1499.0,80,0.16666666666666666,0.0125,0.023255813953488372,1,5,79,1,Vertical_Distance_To_Hydrology,Horizontal_Distance_To_Roadways
+original covtype,label noise (careful),7,1790.0,70,0.8064516129032258,0.35714285714285715,0.495049504950495,25,6,45,1,Vertical_Distance_To_Hydrology,Horizontal_Distance_To_Roadways
+original covtype,label noise (strict),all,50300.0,2500,0.8838792003402808,0.8312,0.8567305710162854,2078,273,422,1,Vertical_Distance_To_Hydrology,Horizontal_Distance_To_Roadways
+original covtype,label noise (strict),1,18241.0,909,0.9562982005141388,0.8184818481848185,0.8820391227030231,744,34,165,1,Vertical_Distance_To_Hydrology,Horizontal_Distance_To_Roadways
+original covtype,label noise (strict),2,24650.0,1223,0.9756326148078726,0.8511856091578087,0.9091703056768559,1041,26,182,1,Vertical_Distance_To_Hydrology,Horizontal_Distance_To_Roadways
+original covtype,label noise (strict),3,3066.0,170,0.8554216867469879,0.8352941176470589,0.8452380952380952,142,24,28,1,Vertical_Distance_To_Hydrology,Horizontal_Distance_To_Roadways
+original covtype,label noise (strict),4,261.0,9,0.2413793103448276,0.7777777777777778,0.368421052631579,7,22,2,1,Vertical_Distance_To_Hydrology,Horizontal_Distance_To_Roadways
+original covtype,label noise (strict),5,793.0,39,0.25806451612903225,0.8205128205128205,0.39263803680981596,32,92,7,1,Vertical_Distance_To_Hydrology,Horizontal_Distance_To_Roadways
+original covtype,label noise (strict),6,1499.0,80,0.6428571428571429,0.675,0.6585365853658537,54,30,26,1,Vertical_Distance_To_Hydrology,Horizontal_Distance_To_Roadways
+original covtype,label noise (strict),7,1790.0,70,0.5631067961165048,0.8285714285714286,0.6705202312138728,58,45,12,1,Vertical_Distance_To_Hydrology,Horizontal_Distance_To_Roadways
+original covtype,leakage,all,,1,1.0,1.0,1.0,1,0,0,1,Vertical_Distance_To_Hydrology,Horizontal_Distance_To_Roadways
+original covtype,unit errors,all,,300,0.0,0.0,0.0,0,0,300,2,Slope,Hillshade_Noon
+original covtype,placeholders,all,,300,1.0,1.0,1.0,300,0,0,2,Slope,Hillshade_Noon
+original covtype,duplicates,all,,300,1.0,1.0,1.0,300,0,0,2,Slope,Hillshade_Noon
+original covtype,label noise (careful),all,50300.0,2500,0.9149425287356322,0.1592,0.2712095400340715,398,37,2102,2,Slope,Hillshade_Noon
+original covtype,label noise (careful),1,18237.0,923,0.9302325581395349,0.13001083423618634,0.22813688212927752,120,9,803,2,Slope,Hillshade_Noon
+original covtype,label noise (careful),2,24639.0,1208,0.9769585253456221,0.17549668874172186,0.2975438596491228,212,5,996,2,Slope,Hillshade_Noon
+original covtype,label noise (careful),3,3073.0,152,0.8297872340425532,0.2565789473684211,0.39195979899497496,39,8,113,2,Slope,Hillshade_Noon
+original covtype,label noise (careful),4,260.0,8,0.6666666666666666,0.25,0.36363636363636365,2,1,6,2,Slope,Hillshade_Noon
+original covtype,label noise (careful),5,795.0,42,0.25,0.047619047619047616,0.08,2,6,40,2,Slope,Hillshade_Noon
+original covtype,label noise (careful),6,1506.0,93,0.2,0.010752688172043012,0.020408163265306128,1,4,92,2,Slope,Hillshade_Noon
+original covtype,label noise (careful),7,1790.0,74,0.8461538461538461,0.2972972972972973,0.44000000000000006,22,4,52,2,Slope,Hillshade_Noon
+original covtype,label noise (strict),all,50300.0,2500,0.8886971527178602,0.824,0.8551266085512661,2060,258,440,2,Slope,Hillshade_Noon
+original covtype,label noise (strict),1,18237.0,923,0.9761306532663316,0.8418201516793066,0.9040139616055844,777,19,146,2,Slope,Hillshade_Noon
+original covtype,label noise (strict),2,24639.0,1208,0.9763779527559056,0.8211920529801324,0.8920863309352518,992,24,216,2,Slope,Hillshade_Noon
+original covtype,label noise (strict),3,3073.0,152,0.8280254777070064,0.8552631578947368,0.8414239482200647,130,27,22,2,Slope,Hillshade_Noon
+original covtype,label noise (strict),4,260.0,8,0.25806451612903225,1.0,0.41025641025641024,8,23,0,2,Slope,Hillshade_Noon
+original covtype,label noise (strict),5,795.0,42,0.24761904761904763,0.6190476190476191,0.35374149659863946,26,79,16,2,Slope,Hillshade_Noon
+original covtype,label noise (strict),6,1506.0,93,0.6336633663366337,0.6881720430107527,0.6597938144329898,64,37,29,2,Slope,Hillshade_Noon
+original covtype,label noise (strict),7,1790.0,74,0.5625,0.8513513513513513,0.6774193548387096,63,49,11,2,Slope,Hillshade_Noon
+original covtype,leakage,all,,1,1.0,1.0,1.0,1,0,0,2,Slope,Hillshade_Noon
