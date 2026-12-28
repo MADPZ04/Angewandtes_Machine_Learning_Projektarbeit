@@ -178,8 +178,116 @@ def test_repair_distributional_differences():
     assert len(unchanged) == len(dataset)
 
 
+def test_find_categorical_values():
+    """find_categorical_values findet Textspalten mit wenigen Kategorien (Issue 21)."""
+    dataset = _dataset()
+    dataset["Soil_Type_9"] = ["sandig" if value else "lehmig" for value in dataset["Soil_Type_9"]]
+    dataset.loc[dataset.index[5], "Soil_Type_9"] = "tonig"
+
+    found_categorical_values = cleaning.find_categorical_values(dataset, _schema())
+
+    assert set(found_categorical_values) == {"Soil_Type_9"}
+    assert found_categorical_values["Soil_Type_9"]["categories"] == ["lehmig", "sandig", "tonig"]
+    # Zahlen- und Binärspalten sind keine Kategorien
+    assert "Elevation" not in found_categorical_values
+
+
+def test_repair_categorical_values():
+    """repair_categorical_values macht One-Hot-Spalten; im Test kommen die Kategorien aus train_clean."""
+    dataset = _dataset()
+    dataset["Soil_Type_9"] = ["sandig" if value else "lehmig" for value in dataset["Soil_Type_9"]]
+    cleaned_train = cleaning.repair_categorical_values(dataset, cleaning.find_categorical_values(dataset, _schema()))
+
+    assert "Soil_Type_9" not in cleaned_train.columns
+    assert cleaned_train["Soil_Type_9_lehmig"].dtype == float
+    # jede Zeile gehört zu genau einer Kategorie
+    assert cleaned_train["Soil_Type_9_lehmig"].sum() + cleaned_train["Soil_Type_9_sandig"].sum() == len(dataset)
+
+    # Test mit einer Kategorie, die es in train nicht gab: gleiche Spalten wie train_clean, unbekannt wird 0
+    test = _dataset()
+    test["Soil_Type_9"] = ["tonig" if value else "sandig" for value in test["Soil_Type_9"]]
+    number_of_sandig_rows = (test["Soil_Type_9"] == "sandig").sum()
+    cleaned_test = cleaning.repair_categorical_values(test, cleaning.find_categorical_values(test, _schema()),
+                                                      train_clean=cleaned_train)
+    assert "Soil_Type_9_tonig" not in cleaned_test.columns
+    assert cleaned_test["Soil_Type_9_lehmig"].sum() == 0
+    assert cleaned_test["Soil_Type_9_sandig"].sum() == number_of_sandig_rows
+
+
+def test_find_discordant_values():
+    """find_discordant_values findet einzelne unmögliche Werte, aber keine häufigen Platzhalter."""
+    dataset = _dataset()
+    dataset.loc[dataset.index[3], "Hillshade_3pm"] = 99999.0
+    dataset.loc[dataset.index[7], "Hillshade_3pm"] = 99999.0
+
+    found_discordant_values = cleaning.find_discordant_values(dataset, _schema())
+
+    assert found_discordant_values["Hillshade_3pm"]["rows"] == [3, 7]
+    assert found_discordant_values["Hillshade_3pm"]["upper"] < 99999.0
+    # -999 kommt in Elevation 30-mal vor: Platzhalter, kein Einzelfall -> nicht gemeldet
+    assert "Elevation" not in found_discordant_values
+
+
+def test_repair_discordant_values():
+    """repair_discordant_values kappt nur den unmöglichen Wert, die Zeile bleibt erhalten."""
+    dataset = _dataset()
+    dataset.loc[dataset.index[3], "Hillshade_3pm"] = 99999.0
+    found_discordant_values = cleaning.find_discordant_values(dataset, _schema())
+
+    cleaned_dataset = cleaning.repair_discordant_values(dataset, found_discordant_values)
+
+    assert len(cleaned_dataset) == len(dataset)
+    assert cleaned_dataset["Hillshade_3pm"].iloc[3] == found_discordant_values["Hillshade_3pm"]["upper"]
+    # alle anderen Werte bleiben unverändert
+    assert cleaned_dataset["Hillshade_3pm"].drop(index=cleaned_dataset.index[3]).equals(
+        dataset["Hillshade_3pm"].drop(index=dataset.index[3]))
+
+
+def test_repair_scaling():
+    """repair_scaling standardisiert mit den Kennzahlen aus train_clean (Issue 22)."""
+    dataset = _dataset()
+    scaled_dataset = cleaning.repair_scaling(dataset, _schema())
+
+    assert abs(scaled_dataset["Hillshade_3pm"].mean()) < 1e-9
+    assert abs(scaled_dataset["Hillshade_3pm"].std() - 1) < 1e-9
+    # Test: die Kennzahlen kommen aus train_clean, nicht aus dem Test selbst
+    test = dataset.copy()
+    test["Hillshade_3pm"] = test["Hillshade_3pm"] * 100
+    scaled_test = cleaning.repair_scaling(test, _schema(), train_clean=dataset)
+    assert scaled_test["Hillshade_3pm"].median() > 10
+
+
+def test_compare_datasets():
+    """compare_datasets meldet die Spalten mit Unterschied, ohne etwas zu verändern (Issue 24)."""
+    train = _dataset()
+    test = _dataset()
+    test["Wilderness_Area_3"] = 0
+    test.loc[test.index[:100], "Wilderness_Area_3"] = 1   # 50 % statt 10 %
+    test["Elevation"] = train["Elevation"] * 2
+
+    comparison = cleaning.compare_datasets(train, test, _schema())
+
+    assert comparison["Wilderness_Area_3"]["difference"] is True
+    assert comparison["Elevation"]["difference"] is True
+    assert comparison["Hillshade_3pm"]["difference"] is False
+    assert comparison["Wilderness_Area_3"]["test"]["ones"] == 0.5
+    # ohne Testdaten gibt es nichts zu vergleichen
+    assert cleaning.compare_datasets(train, None, _schema()) == {}
+
+
+def test_clean_handles_categorical_column():
+    """clean() one-hot-kodiert Textspalten, bevor die Prüfungen rechnen (Issue 21)."""
+    dataset = _dataset()
+    dataset["Wilderness_Area_3"] = ["wald" if value else "offen" for value in dataset["Wilderness_Area_3"]]
+
+    cleaned_dataset = cleaning.clean(dataset, _schema(), skip=["wrong labels", "other"])
+
+    assert "Wilderness_Area_3" not in cleaned_dataset.columns
+    assert {"Wilderness_Area_3_wald", "Wilderness_Area_3_offen"}.issubset(cleaned_dataset.columns)
+
+
 def test_real_dataset():
-    """Die vier Funktionen laufen auf den echten Projektdaten (Issues 5, 8, 10, 13)."""
+    """Die Funktionen laufen auf den echten Projektdaten (Issues 5, 8, 10, 13, 16, 21, 24)."""
     data_directory = REPO / "docs" / "team_01"
     with open(data_directory / "schema.json", encoding="utf-8") as schema_file:
         schema = json.load(schema_file)
@@ -195,6 +303,10 @@ def test_real_dataset():
     assert "Wilderness_Area_3" in found_differences["binary"]
     repaired_train = cleaning.repair_distributional_differences(cleaned_train, found_differences, schema)
     assert len(repaired_train) >= len(cleaned_train)
+
+    # die neuen Schritte (Issues 21, 24) ändern auf den echten Daten nichts
+    assert cleaning.find_categorical_values(train, schema) == {}
+    assert len(cleaning.compare_datasets(train, test, schema)) > 0
 
 
 if __name__ == "__main__":

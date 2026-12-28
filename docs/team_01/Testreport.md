@@ -1,8 +1,8 @@
-# Testreport – Issues 5, 8, 10, 13, 16
+# Testreport – Issues 5, 8, 10, 13, 16, 17, 21, 22, 24
 
 Alle Werte unten sind echte Ausgaben aus `docs/team_01/train.csv` (52 053 Zeilen) und
-`docs/team_01/test.csv` (20 000 Zeilen); Issue 16 zusätzlich aus einem erzeugten Datensatz,
-weil die echten Daten keine Textspalten enthalten.
+`docs/team_01/test.csv` (20 000 Zeilen); Issues 16, 17, 21 und 22 zusätzlich aus einem erzeugten
+Datensatz, weil die echten Daten keine Textspalten und keine discordant values enthalten.
 
 Nachvollziehen:
 
@@ -11,7 +11,7 @@ python tests/test_clean.py
 ```
 
 `tests/test_clean.py` prüft die Funktionen mit kleinen, erzeugten Datensätzen und einmal
-auf den echten Projektdaten: `9 tests passed`.
+auf den echten Projektdaten: `16 tests passed`.
 
 ## Issue 5: `find_missing_values`
 
@@ -78,3 +78,74 @@ dataset_clean = repair_wrong_datatypes(dataset, wrong_datatypes)
 
 Die NaN-Zelle füllt danach der Schritt `missing values`; in `clean()` läuft `wrong datatypes`
 deshalb vor allen anderen Schritten.
+
+## Issue 17: `find_discordant_values` / `repair_discordant_values`
+
+Auf den echten Daten nach Einheiten- und Fehlwertreparatur gibt es keine Einzelfälle weit außerhalb
+einer Spalte:
+
+```python
+find_discordant_values(train_clean, schema)   # {}
+# Found no discordant values...
+```
+
+Erzeugter Datensatz mit `Hillshade_3pm = 99999` in zwei Zeilen:
+
+```python
+discordant_values = find_discordant_values(dataset, schema)
+# {'Hillshade_3pm': {'lower': -900.0, 'upper': 1200.0, 'rows': [3, 7]}}
+
+dataset_clean = repair_discordant_values(dataset, discordant_values)
+# Clipped 2 values in Hillshade_3pm to -900.0 ... 1200.0...
+# Werte bei Index 3 und 7 = 1200.0, Zeilenzahl unverändert
+```
+
+Der Schritt läuft nach `unit errors` und `missing values`: eine falsche Einheit ist kein
+discordant value, und häufig vorkommende Extremwerte (Platzhalter) sind Einzelfällen nicht ähnlich.
+
+## Issue 21: `find_categorical_values` / `repair_categorical_values`
+
+```python
+find_categorical_values(train, schema)   # {}  (die echten Daten haben keine Textspalten)
+```
+
+Erzeugter Datensatz mit `Soil_Type_9 = lehmig / sandig / tonig`:
+
+```python
+categorical_values = find_categorical_values(dataset, schema)
+# {'Soil_Type_9': {'categories': ['lehmig', 'sandig', 'tonig']}}
+
+dataset_clean = repair_categorical_values(dataset, categorical_values)
+# Encoded Soil_Type_9 into 3 one-hot columns...
+# Soil_Type_9_lehmig = 133, _sandig = 66, _tonig = 1 (jede Zeile genau eine Kategorie)
+```
+
+Im Test kommen die Kategorien aus den One-Hot-Spalten von `train_clean`; eine Kategorie, die es in
+train nicht gab, wird zu 0 in allen Spalten.
+
+## Issue 22: `repair_scaling`
+
+```python
+dataset_scaled = repair_scaling(dataset, schema)
+# Scaled Elevation with mean 12.75 and std 429.54...
+# Scaled Hillshade_3pm with mean 151.01 and std 59.06...
+# Hillshade_3pm danach: Mittelwert 0.0, Standardabweichung 1.0
+```
+
+Im Test kommen Mittelwert und Streuung aus `train_clean`. Der Schritt ist **nicht** in `clean()`
+eingebunden: das feste Modell (LightGBM) ist gegenüber monotonen Transformationen invariant,
+eine Skalierung ändert keine Vorhersage.
+
+## Issue 24: `compare_datasets`
+
+```python
+comparison = compare_datasets(train, test, schema)
+# Wilderness_Area_3: 1.6% ones in train, 6.3% in test (missing 0.0% / 0.0%)...
+# Soil_Type_5: 0.3% ones in train, 1.1% in test (missing 0.0% / 0.0%)...
+# Soil_Type_9: 3.4% ones in train, 5.6% in test (missing 0.0% / 0.0%)...
+# Found 3 of 54 compared columns with differences...
+```
+
+Reine Berichterstattung (keine Reparatur, nicht in `clean()`): 54 Spalten verglichen, 3 mit
+Unterschied.
+
