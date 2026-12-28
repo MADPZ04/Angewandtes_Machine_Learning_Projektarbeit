@@ -28,7 +28,36 @@ _REPAIR_RANDOM_STATE = 0
 
 # private/ helper functions
 
+def _as_numbers(values):
+    """Wandelt eine Spalte in float um (Leerzeichen werden entfernt, Komma gilt als Dezimaltrennzeichen).
+
+    Werte, die keine Zahl sind, werden NaN (die füllt später repair_missing_values).
+    """
+    if values.dtype.kind in "ifb":
+        return values.astype(float)
+    text = values.astype(str).str.strip().str.replace(",", ".", regex=False)
+    return pd.to_numeric(text, errors="coerce")
+
 # public functions
+
+def repair_wrong_datatypes(dataset, found_wrong_datatypes):
+    """Wandelt Spalten, die als Text geliefert wurden, in Zahlen um. train + test.
+
+    found_wrong_datatypes kommt von find_wrong_datatypes. Zellen ohne Zahl werden NaN und
+    gehören damit zum Schritt "missing values" (der in clean() direkt danach läuft).
+    Gibt den bereinigten Datensatz zurück.
+    """
+    print("-------------------------- Repair wrong datatypes -------------------------")
+    cleaned_dataset = dataset.copy()
+    for column, error in found_wrong_datatypes.items():
+        if column not in cleaned_dataset.columns:
+            continue
+        cleaned_dataset[column] = _as_numbers(cleaned_dataset[column])
+        print ("Converted {} from {} to float ({} values are no number)...".format(
+            column, error["found"], len(error["rows"])))
+    if not found_wrong_datatypes:
+        print ("No wrong datatypes to repair...")
+    return cleaned_dataset
 
 def repair_unit_errors(dataset, found_unit_errors):
     """Rechnet Zeilen, die in einer falschen Einheit gespeichert sind, zurück (Division durch den gefundenen Faktor). train + test.
@@ -293,6 +322,39 @@ _PLACEHOLDER_MIN_SHARE_OF_OUTLIERS = 0.5
 # that has no other negative values is a placeholder, even inside the IQR fences (e.g. -999 in a distance)
 
 # public functions
+def find_wrong_datatypes(dataset, schema):
+    """Findet Spalten, deren Werte nicht als Zahl gespeichert sind (z. B. "2783" oder "6,5" als Text).
+
+    Erwartet wird der Typ aus schema["columns"]: "numeric" und "binary" müssen Zahlen sein,
+    sonst kann das Modell die Spalte nicht lesen. id und target werden nicht geprüft.
+    Reine Textspalten ohne eine einzige Zahl gelten nicht als Zahlenspalte und bleiben unangetastet.
+    train + test.
+
+    Gibt ein Dictionary {Spalte: {"expected": Typ, "found": dtype, "rows": [Index-Labels]}} zurück,
+    z. B. {"Elevation": {"expected": "numeric", "found": "object", "rows": [3, 17, ...]}}
+    (rows = Zellen, die keine Zahl sind; leer, wenn nur der dtype falsch ist).
+    """
+    print("-------------------------- Find wrong datatypes --------------------------")
+    found_wrong_datatypes = {}
+    for column in _feature_columns(dataset, schema):
+        values = dataset[column]
+        if values.dtype.kind in "ifb":
+            continue
+        numbers = _as_numbers(values)
+        if not numbers.notna().any():
+            continue
+        is_no_number = numbers.isna() & values.notna()
+        found_wrong_datatypes[column] = {"expected": schema["columns"][column],
+                                         "found": str(values.dtype),
+                                         "rows": [int(row) for row in dataset.index[is_no_number]]}
+
+    for column, error in found_wrong_datatypes.items():
+        print ("Found {} as {} instead of {} ({} values are no number)...".format(
+            column, error["found"], error["expected"], len(error["rows"])))
+    if not found_wrong_datatypes:
+        print ("Found no wrong datatypes...")
+    return found_wrong_datatypes
+
 def find_unit_errors(dataset, schema):
     """Findet numerische Spalten, in denen einige Zeilen in einer falschen Einheit gespeichert sind.
 
@@ -578,7 +640,7 @@ def find_other_errors(dataset):
 # public functions
 def get_skip_list():
     # order = order in which the steps run in clean()
-    return ["unit errors", "missing values", "missing labels", "duplicates", "wrong labels",
+    return ["wrong datatypes", "unit errors", "missing values", "missing labels", "duplicates", "wrong labels",
             "leakages", "distributional differences", "other"]
 
 def clean(df: pd.DataFrame, schema: dict, train_clean: pd.DataFrame | None = None,
@@ -597,6 +659,10 @@ def clean(df: pd.DataFrame, schema: dict, train_clean: pd.DataFrame | None = Non
         print("-------------------------- Train Finding --------------------------")
         print("-------------------------------------------------------------------")
         print ("Finding dataset errors started...\n")
+        if "wrong datatypes" not in skip:
+            wrong_datatypes = find_wrong_datatypes(df, schema)
+            # every following step compares numbers -> convert here already
+            df = repair_wrong_datatypes(df, wrong_datatypes)
         if "duplicates" not in skip:
             duplicates = find_duplicates(df, schema)
         if "unit errors" not in skip:
@@ -646,6 +712,10 @@ def clean(df: pd.DataFrame, schema: dict, train_clean: pd.DataFrame | None = Non
         print("-------------------------- Test Finding --------------------------")
         print("------------------------------------------------------------------")
         print ("Finding dataset errors started...\n")
+        if "wrong datatypes" not in skip:
+            wrong_datatypes = find_wrong_datatypes(df, schema)
+            # every following step compares numbers -> convert here already
+            df = repair_wrong_datatypes(df, wrong_datatypes)
         if "unit errors" not in skip:
             unit_errors = find_unit_errors(df, schema)
         if "missing values" not in skip:

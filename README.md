@@ -33,10 +33,16 @@ now you can directrly use it same way as our dummy_main script
 ```python
 
 # import clean (not the only way)
-from clean_src.clean import clean
+from clean import clean
 
-# TBD function parameters are wrong need to be adapted by avtual dataset
-clean(df, schema)
+# train: test is handed in for comparison only
+train_clean = clean(train, schema, test=test)
+
+# test: takes the cleaned train as reference (medians, removed columns)
+test_clean = clean(test, schema, train_clean=train_clean)
 ```
+
+tests: `python tests/test_clean.py` (no extra packages needed),
+testreport: [docs/team_01/Testreport.md](docs/team_01/Testreport.md)
 
 
