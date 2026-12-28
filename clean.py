@@ -507,12 +507,12 @@ def find_wrong_labels(dataset, schema, strict=True):
       (mindestens ein Label ist falsch, wir wissen nicht, welches).
     - verdächtige Labels: die Kreuzvalidierung (cross_val_predict) liefert für jede Zeile die
       Wahrscheinlichkeit jeder Klasse von einem Modell, das diese Zeile im Training nicht gesehen hat.
-      Bekommt das eigene Label der Zeile weniger als _SUSPICIOUS_MAX_PROBABILITY und eine andere Klasse
-      mindestens _SUSPICIOUS_MIN_OTHER, gilt die Zeile als verdächtig.
+      Bekommt das eigene Label der Zeile weniger als _SUSPICIOUS_MAX_PROBABILITY, gilt die Zeile als
+      verdächtig (strict=False verlangt zusätzlich eine sichere andere Klasse, siehe unten).
 
     strict=True (Standard, streng, so läuft clean()): nur das eigene Label < _SUSPICIOUS_MAX_PROBABILITY
     zählt, die andere Klasse muss nicht sicher sein. Fand in evaluation.py deutlich mehr falsche Labels
-    (Recall ca. 0.8 statt 0.06 bei eingebautem Rauschen), mit mehr Fehlalarmen in kleinen Klassen.
+    (Recall ca. 0.8 statt 0.08 bzw. 0.16 bei eingebautem Rauschen), mit mehr Fehlalarmen in kleinen Klassen.
     strict=False (vorsichtig): zusätzlich muss eine andere Klasse mindestens _SUSPICIOUS_MIN_OTHER bekommen.
     Der Parameter bleibt, damit evaluation.py beide Varianten vergleichen kann.
 

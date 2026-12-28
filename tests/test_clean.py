@@ -1,4 +1,4 @@
-"""Tests der Funktionen aus clean.py für die Issues 5, 8, 10 und 13.
+"""Tests der Funktionen aus clean.py für die Issues 5, 8, 10, 13 und 16.
 
 Läuft ohne zusätzliche Pakete (kein pytest nötig):
     python tests/test_clean.py
@@ -32,7 +32,7 @@ def _schema():
 
 
 def _dataset(number_of_rows=200, placeholder_share=0.15):
-    """Kleiner Datensatz mit den Fehlern, die die vier Funktionen finden sollen."""
+    """Kleiner Datensatz mit Fehlern (Platzhalter, leere Zelle) als Grundlage für alle Tests."""
     random_generator = np.random.default_rng(RANDOM_SEED)
     dataset = pd.DataFrame({"row_id": range(number_of_rows),
                             "Cover_Type": random_generator.choice([1, 2], number_of_rows, p=[0.9, 0.1]),
