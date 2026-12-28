@@ -1,0 +1,158 @@
+"""Tests der Funktionen aus clean.py für die Issues 5, 8, 10 und 13.
+
+Läuft ohne zusätzliche Pakete (kein pytest nötig):
+    python tests/test_clean.py
+Mit pytest funktionieren die test_*-Funktionen genauso:
+    pytest tests
+"""
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO))
+
+import clean as cleaning
+
+# feste Zufallszahlen: die Tests liefern immer dieselben Werte
+RANDOM_SEED = 0
+
+
+def _schema():
+    """Schema wie in docs/team_01/schema.json, nur mit den Spalten der Testdaten."""
+    return {"target": "Cover_Type",
+            "id": "row_id",
+            "columns": {"Elevation": "numeric",
+                        "Hillshade_3pm": "numeric",
+                        "Wilderness_Area_3": "binary",
+                        "Soil_Type_9": "binary"}}
+
+
+def _dataset(number_of_rows=200, placeholder_share=0.15):
+    """Kleiner Datensatz mit den Fehlern, die die vier Funktionen finden sollen."""
+    random_generator = np.random.default_rng(RANDOM_SEED)
+    dataset = pd.DataFrame({"row_id": range(number_of_rows),
+                            "Cover_Type": random_generator.choice([1, 2], number_of_rows, p=[0.9, 0.1]),
+                            "Elevation": random_generator.choice(range(100, 281, 20), number_of_rows),
+                            "Hillshade_3pm": random_generator.choice(range(50, 251, 10), number_of_rows),
+                            "Wilderness_Area_3": (random_generator.random(number_of_rows) < 0.1).astype(int),
+                            "Soil_Type_9": (random_generator.random(number_of_rows) < 0.3).astype(int)})
+    # -999 als Platzhalter (mindestens _PLACEHOLDER_MIN_COUNT mal) und eine echte leere Zelle
+    number_of_placeholders = max(cleaning._PLACEHOLDER_MIN_COUNT, int(placeholder_share * number_of_rows))
+    dataset.loc[dataset.index[:number_of_placeholders], "Elevation"] = -999.0
+    dataset.loc[dataset.index[0], "Hillshade_3pm"] = np.nan
+    return dataset
+
+
+def test_find_missing_values():
+    """find_missing_values findet NaN und Platzhalter, aber nicht das Target."""
+    dataset = _dataset()
+    found_missing_values = cleaning.find_missing_values(dataset, _schema())
+
+    assert set(found_missing_values) == {"Elevation", "Hillshade_3pm"}
+    assert found_missing_values["Elevation"]["placeholders"] == [-999.0]
+    assert len(found_missing_values["Elevation"]["rows"]) == 30
+    assert found_missing_values["Hillshade_3pm"]["placeholders"] == []
+    assert found_missing_values["Hillshade_3pm"]["rows"] == [0]
+
+
+def test_repair_missing_values():
+    """repair_missing_values ersetzt Platzhalter durch NaN und füllt mit Median bzw. häufigstem Wert."""
+    dataset = _dataset()
+    dataset.loc[dataset.index[1], "Wilderness_Area_3"] = np.nan
+    found_missing_values = cleaning.find_missing_values(dataset, _schema())
+
+    cleaned_dataset = cleaning.repair_missing_values(dataset, found_missing_values, _schema())
+    feature_columns = [column for column in dataset.columns if column not in ("row_id", "Cover_Type")]
+
+    assert not cleaned_dataset[feature_columns].isna().any().any()
+    assert -999.0 not in cleaned_dataset["Elevation"].values
+    # Median der Zeilen ohne Platzhalter
+    expected_median = dataset.loc[dataset.index[30:], "Elevation"].median()
+    assert (cleaned_dataset.loc[dataset.index[:30], "Elevation"] == expected_median).all()
+    # binäre Spalte: häufigster Wert (0 oder 1), nie ein Mittelwert dazwischen
+    assert cleaned_dataset["Wilderness_Area_3"].iloc[1] in (0.0, 1.0)
+
+
+def test_repair_missing_values_test_uses_train_clean():
+    """Im Test kommen die Füllwerte aus train_clean, nie aus dem Test selbst."""
+    train = _dataset()
+    train_clean = cleaning.repair_missing_values(train, cleaning.find_missing_values(train, _schema()), _schema())
+
+    test = _dataset()
+    # Test-Median wäre 0, train_clean hat einen viel höheren Median
+    test["Hillshade_3pm"] = 0.0
+    test.loc[test.index[0], "Hillshade_3pm"] = np.nan
+    found_missing_values = cleaning.find_missing_values(test, _schema())
+    cleaned_test = cleaning.repair_missing_values(test, found_missing_values, _schema(), train_clean=train_clean)
+
+    assert cleaned_test["Hillshade_3pm"].iloc[0] == train_clean["Hillshade_3pm"].median()
+    assert cleaned_test["Hillshade_3pm"].iloc[0] != 0.0
+
+
+def test_find_distributional_differences():
+    """find_distributional_differences meldet nur deutlich unterschiedliche binäre Spalten."""
+    train = _dataset()
+    test = _dataset()
+    test["Wilderness_Area_3"] = 0
+    test.loc[test.index[:100], "Wilderness_Area_3"] = 1   # 50 % statt 10 %
+    test["Elevation"] = train["Elevation"] * 2            # numerisch verschoben: nur melden
+
+    found = cleaning.find_distributional_differences(train, test, _schema())
+
+    assert set(found["binary"]) == {"Wilderness_Area_3"}
+    assert found["binary"]["Wilderness_Area_3"]["test"] == 0.5
+    assert "Elevation" in found["numeric"]
+    assert "Hillshade_3pm" not in found["binary"]
+    # ohne Testdaten gibt es nichts zu vergleichen
+    assert cleaning.find_distributional_differences(train, None, _schema()) == {"binary": {}, "numeric": {}}
+
+
+def test_repair_distributional_differences():
+    """repair_distributional_differences kopiert nur Trainingszeilen bis zum Testanteil und hebt kleine Klassen an."""
+    dataset = _dataset(number_of_rows=400)
+    found = {"binary": {"Wilderness_Area_3": {"train": 0.1, "test": 0.3}},
+             "numeric": {}}
+
+    repaired_dataset = cleaning.repair_distributional_differences(dataset, found, _schema())
+
+    assert len(repaired_dataset) > len(dataset)
+    # Anteil der Einsen kommt näher an den Testanteil, ohne ihn zu überschreiten
+    assert repaired_dataset["Wilderness_Area_3"].mean() > dataset["Wilderness_Area_3"].mean()
+    assert repaired_dataset["Wilderness_Area_3"].mean() <= 0.3 + 0.02
+    # jede Klasse hat mindestens _MIN_CLASS_SHARE_OF_LARGEST der größten Klasse
+    class_counts = repaired_dataset["Cover_Type"].value_counts()
+    assert class_counts.min() >= cleaning._MIN_CLASS_SHARE_OF_LARGEST * class_counts.max() - 1
+    # nichts zu reparieren -> Datensatz bleibt unverändert
+    unchanged = cleaning.repair_distributional_differences(dataset, {"binary": {}, "numeric": {}}, _schema())
+    assert len(unchanged) == len(dataset)
+
+
+def test_real_dataset():
+    """Die vier Funktionen laufen auf den echten Projektdaten (Issues 5, 8, 10, 13)."""
+    data_directory = REPO / "docs" / "team_01"
+    with open(data_directory / "schema.json", encoding="utf-8") as schema_file:
+        schema = json.load(schema_file)
+    train = pd.read_csv(data_directory / "train.csv")
+    test = pd.read_csv(data_directory / "test.csv")
+
+    found_missing_values = cleaning.find_missing_values(train, schema)
+    assert found_missing_values["Hillshade_3pm"]["placeholders"] == [-999.0]
+    cleaned_train = cleaning.repair_missing_values(train, found_missing_values, schema)
+    assert not cleaned_train.drop(columns=[schema["target"]]).isna().any().any()
+
+    found_differences = cleaning.find_distributional_differences(train, test, schema)
+    assert "Wilderness_Area_3" in found_differences["binary"]
+    repaired_train = cleaning.repair_distributional_differences(cleaned_train, found_differences, schema)
+    assert len(repaired_train) >= len(cleaned_train)
+
+
+if __name__ == "__main__":
+    test_functions = [value for name, value in sorted(globals().items()) if name.startswith("test_")]
+    for test_function in test_functions:
+        test_function()
+        print("passed: {}".format(test_function.__name__))
+    print("\n{} tests passed".format(len(test_functions)))
