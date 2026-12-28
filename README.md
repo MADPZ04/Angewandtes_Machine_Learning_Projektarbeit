@@ -86,37 +86,8 @@ predictions written: predictions.csv (20000 rows)
 Score (macro F1 on validation part): -> 0.6042
 ```
 
-## 4. Call `clean()` from your own code
 
-```python
-import json
-import pandas as pd
-from clean import clean, get_skip_list
-
-schema = json.load(open("docs/team_01/schema.json"))
-train = pd.read_csv("docs/team_01/train.csv")
-test = pd.read_csv("docs/team_01/test.csv")
-
-# train: test is handed in for comparison only
-train_clean = clean(train, schema, test=test)
-
-# test: takes the cleaned train as reference (medians, removed columns)
-test_clean = clean(test, schema, train_clean=train_clean)
-```
-
-`clean()` returns a new DataFrame and leaves the handed-in frame untouched. Train may lose rows
-(labels that cannot be trusted) and get copies (balancing), test keeps every row in the same order
-with its `row_id`. Afterwards every column except target and id is numeric.
-
-To leave steps out, pass their names from `get_skip_list()`:
-
-```python
-print(get_skip_list())   # names of the steps in the order clean() runs them
-
-train_clean = clean(train, schema, test=test, skip=["wrong labels"])
-```
-
-## 5. Tests
+## 4. Tests
 
 ```bash
 python tests/test_clean.py
@@ -126,7 +97,7 @@ No extra packages needed. The script prints `passed: <name>` per test and ends w
 `<n> tests passed`. The values from the run on the real data are in
 [docs/team_01/Testreport.md](docs/team_01/Testreport.md).
 
-## 6. Evaluation of the error detection
+## 5. Evaluation of the error detection
 
 ```bash
 python evaluation.py
