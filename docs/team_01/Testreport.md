@@ -1,7 +1,8 @@
-# Testreport – Issues 5, 8, 10, 13
+# Testreport – Issues 5, 8, 10, 13, 16
 
 Alle Werte unten sind echte Ausgaben aus `docs/team_01/train.csv` (52 053 Zeilen) und
-`docs/team_01/test.csv` (20 000 Zeilen).
+`docs/team_01/test.csv` (20 000 Zeilen); Issue 16 zusätzlich aus einem erzeugten Datensatz,
+weil die echten Daten keine Textspalten enthalten.
 
 Nachvollziehen:
 
@@ -9,8 +10,8 @@ Nachvollziehen:
 python tests/test_clean.py
 ```
 
-`tests/test_clean.py` prüft die vier Funktionen mit kleinen, erzeugten Datensätzen und einmal
-auf den echten Projektdaten: `6 tests passed`.
+`tests/test_clean.py` prüft die Funktionen mit kleinen, erzeugten Datensätzen und einmal
+auf den echten Projektdaten: `9 tests passed`.
 
 ## Issue 5: `find_missing_values`
 
@@ -53,3 +54,27 @@ train_repaired = repair_distributional_differences(train_clean, distributional_d
 # train_repaired.shape = (59010, 57)
 # classes: {1: 23899, 2: 21556, 3: 3999, 4: 2389, 5: 2389, 6: 2389, 7: 2389}
 ```
+
+## Issue 16: `find_wrong_datatypes` / `repair_wrong_datatypes`
+
+Auf den echten Daten sind alle Spalten Zahlen, der Schritt ändert dort nichts:
+
+```python
+find_wrong_datatypes(train, schema)   # {}
+find_wrong_datatypes(test, schema)    # {}
+# Found no wrong datatypes...
+```
+
+Erzeugter Datensatz mit `Elevation` als Text, `"6,5"` und `" keine Zahl "`:
+
+```python
+wrong_datatypes = find_wrong_datatypes(dataset, schema)
+# {'Elevation': {'expected': 'numeric', 'found': 'object', 'rows': [4]}}
+
+dataset_clean = repair_wrong_datatypes(dataset, wrong_datatypes)
+# Converted Elevation from object to float (1 values are no number)...
+# dtype float64, Wert bei Index 3 = 6.5, Index 4 = NaN, 199 von 200 Werten erhalten
+```
+
+Die NaN-Zelle füllt danach der Schritt `missing values`; in `clean()` läuft `wrong datatypes`
+deshalb vor allen anderen Schritten.

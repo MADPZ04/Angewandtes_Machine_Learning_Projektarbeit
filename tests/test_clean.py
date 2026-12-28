@@ -47,6 +47,53 @@ def _dataset(number_of_rows=200, placeholder_share=0.15):
     return dataset
 
 
+def test_find_wrong_datatypes():
+    """find_wrong_datatypes findet Zahlen, die als Text gespeichert sind (Issue 16)."""
+    dataset = _dataset()
+    dataset["Elevation"] = dataset["Elevation"].astype(str)
+    dataset["Hillshade_3pm"] = dataset["Hillshade_3pm"].astype(str)
+    dataset.loc[dataset.index[2], "Hillshade_3pm"] = "keine Zahl"
+
+    found_wrong_datatypes = cleaning.find_wrong_datatypes(dataset, _schema())
+
+    assert set(found_wrong_datatypes) == {"Elevation", "Hillshade_3pm"}
+    assert found_wrong_datatypes["Elevation"]["expected"] == "numeric"
+    assert found_wrong_datatypes["Elevation"]["found"] == "object"
+    # nur der dtype ist falsch, jede Zelle ist eine Zahl
+    assert found_wrong_datatypes["Elevation"]["rows"] == []
+    assert found_wrong_datatypes["Hillshade_3pm"]["rows"] == [0, 2]   # NaN als Text zählt auch
+    # binäre Spalten sind Zahlen und werden nicht gemeldet
+    assert "Wilderness_Area_3" not in found_wrong_datatypes
+
+
+def test_repair_wrong_datatypes():
+    """repair_wrong_datatypes macht aus Text Zahlen, Komma als Dezimaltrennzeichen, Rest NaN."""
+    dataset = _dataset()
+    dataset["Elevation"] = dataset["Elevation"].astype(str)
+    dataset.loc[dataset.index[3], "Elevation"] = "6,5"
+    dataset.loc[dataset.index[4], "Elevation"] = " keine Zahl "
+    found_wrong_datatypes = cleaning.find_wrong_datatypes(dataset, _schema())
+
+    cleaned_dataset = cleaning.repair_wrong_datatypes(dataset, found_wrong_datatypes)
+
+    assert cleaned_dataset["Elevation"].dtype == float
+    assert cleaned_dataset["Elevation"].iloc[3] == 6.5
+    assert pd.isna(cleaned_dataset["Elevation"].iloc[4])
+    # alle anderen Zellen bleiben erhalten
+    assert cleaned_dataset["Elevation"].notna().sum() == len(dataset) - 1
+
+
+def test_clean_converts_text_columns_first():
+    """clean() wandelt Textspalten vor allen anderen Schritten um, sonst brechen die Prüfungen ab."""
+    dataset = _dataset()
+    dataset["Hillshade_3pm"] = dataset["Hillshade_3pm"].astype(str)
+
+    cleaned_dataset = cleaning.clean(dataset, _schema(), skip=["wrong labels", "other"])
+
+    assert cleaned_dataset["Hillshade_3pm"].dtype == float
+    assert not cleaned_dataset["Hillshade_3pm"].isna().any()
+
+
 def test_find_missing_values():
     """find_missing_values findet NaN und Platzhalter, aber nicht das Target."""
     dataset = _dataset()
