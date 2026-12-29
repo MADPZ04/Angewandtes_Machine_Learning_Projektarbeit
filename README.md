@@ -140,8 +140,8 @@ python plots.py
 ```
 
 Schreibt alle Abbildungen nach `results/figures/`: Klassenverteilung, Einheitenfehler vorher / nachher, Verteilung in
-Train und Test, Precision / Recall der Fehlererkennung, Ablation und Confusion Matrix. Das Skript liest die CSV-Dateien
-in `results/`. Nach Änderungen an `clean.py` deshalb zuerst `dummy_main.py` und `evaluation.py` ausführen.
+Train und Test, Precision / Recall der Fehlererkennung, Ablation, Confusion Matrix, Zusammenhang der Features mit der
+Zielvariable und Korrelation der numerischen Features untereinander. Das Skript liest die CSV-Dateien in `results/`. Nach Änderungen an `clean.py` deshalb zuerst `dummy_main.py` und `evaluation.py` ausführen.
 
 ## Hinweise
 

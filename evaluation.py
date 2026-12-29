@@ -50,13 +50,13 @@ LEAK_LABEL_STEP = 1_000_000       # Leak-Wert = Label * Schritt + Zufallszahl < 
 # Kleine Hilfsfunktionen
 # ---------------------------------------------------------------------------
 
-def quiet(function, *args, **kwargs):
+def _quiet(function, *args, **kwargs):
     """Ruft eine Funktion aus clean.py auf, ohne dass ihre vielen print-Ausgaben die Tabelle zumüllen."""
     with contextlib.redirect_stdout(io.StringIO()):
         return function(*args, **kwargs)
 
 
-def precision_recall_f1(found, truth):
+def _precision_recall_f1(found, truth):
     """Vergleicht zwei Mengen: found = was die find-Funktion gefunden hat, truth = was wir eingebaut haben.
 
     TP (richtig gefunden)  = in beiden Mengen
@@ -82,7 +82,7 @@ def precision_recall_f1(found, truth):
 # Schritt 1: saubere Basis
 # ---------------------------------------------------------------------------
 
-def load_clean_base(schema):
+def _load_clean_base(schema):
     """Lädt train.csv und bereinigt es einmal komplett mit clean() = saubere Basis.
 
     Ausnahme: "distributional differences" wird übersprungen. Dieser Schritt hängt absichtlich
@@ -91,10 +91,10 @@ def load_clean_base(schema):
     Außerdem würden kopierte Zeilen mit eingebautem Label-Rauschen die Erkennung künstlich erleichtern.
     """
     train = pd.read_csv(DATA_DIR / "train.csv")
-    return quiet(pipeline.clean, train, schema, skip=["distributional differences"])
+    return _quiet(pipeline.clean, train, schema, skip=["distributional differences"])
 
 
-def load_original_base(schema):
+def _load_original_base(schema):
     """Lädt den sauberen Originaldatensatz und zieht 50 000 zufällige Zeilen als zweite Basis.
 
     covtype.data.gz hat keine Kopfzeile: die Spalten stehen in der Reihenfolge der Feature-Spalten
@@ -112,7 +112,7 @@ def load_original_base(schema):
 # Schritt 2: Fehler einbauen
 # ---------------------------------------------------------------------------
 
-def inject_errors(base, schema, seed):
+def _inject_errors(base, schema, seed):
     """Baut bekannte Fehler in eine KOPIE von base ein.
 
     Gibt zurück: (kaputte Kopie, erweitertes Schema, truth)
@@ -191,7 +191,7 @@ def inject_errors(base, schema, seed):
 # Schritt 3 + 4: finden und vergleichen
 # ---------------------------------------------------------------------------
 
-def evaluate_label_noise(found_wrong_labels, truth, variant):
+def _evaluate_label_noise(found_wrong_labels, truth, variant):
     """Precision/Recall/F1 für Label-Rauschen, gesamt und pro Klasse.
 
     Als gefunden zählen die verdächtigen Zeilen UND alle Zeilen in widersprüchlichen Gruppen
@@ -205,18 +205,18 @@ def evaluate_label_noise(found_wrong_labels, truth, variant):
     original_labels = truth["original_labels"]
 
     results = [{"error": variant, "class": "all", "rows_in_class": len(original_labels), "injected": len(noisy),
-                **precision_recall_f1(found, noisy)}]
+                **_precision_recall_f1(found, noisy)}]
     for label in sorted(original_labels.unique()):
         rows_of_class = set(original_labels.index[original_labels == label])
         results.append({"error": variant, "class": int(label), "rows_in_class": len(rows_of_class),
                         "injected": len(noisy & rows_of_class),
-                        **precision_recall_f1(found & rows_of_class, noisy & rows_of_class)})
+                        **_precision_recall_f1(found & rows_of_class, noisy & rows_of_class)})
     return results
 
 
-def run_one_seed(base, schema, seed):
+def _run_one_seed(base, schema, seed):
     """Baut mit diesem Seed Fehler ein, lässt alle find-Funktionen laufen und gibt die Ergebnis-Zeilen zurück."""
-    broken, broken_schema, truth = inject_errors(base, schema, seed)
+    broken, broken_schema, truth = _inject_errors(base, schema, seed)
     print(f"seed {seed}: unit errors in '{truth['unit_column']}', placeholders in '{truth['placeholder_column']}', "
           f"{len(broken)} rows after injection")
     rows = []
@@ -225,31 +225,31 @@ def run_one_seed(base, schema, seed):
         rows.append({"error": error, "class": "all", "rows_in_class": np.nan, "injected": np.nan, **scores})
 
     # Einheitenfehler: verglichen wird auf Zell-Ebene (Spalte, Zeile). Fehlalarme in anderen Spalten zählen mit.
-    found_units = quiet(pipeline.find_unit_errors, broken, broken_schema)
+    found_units = _quiet(pipeline.find_unit_errors, broken, broken_schema)
     found_cells = {(column, row) for column, error in found_units.items() for row in error["rows"]}
-    add("unit errors", precision_recall_f1(found_cells, truth["unit_cells"]))
+    add("unit errors", _precision_recall_f1(found_cells, truth["unit_cells"]))
     rows[-1]["injected"] = len(truth["unit_cells"])
 
     # Platzhalter (find_missing_values findet auch echte NaN, hier gibt es aber keine in der Basis)
-    found_missing = quiet(pipeline.find_missing_values, broken, broken_schema)
+    found_missing = _quiet(pipeline.find_missing_values, broken, broken_schema)
     found_cells = {(column, row) for column, missing in found_missing.items() for row in missing["rows"]}
-    add("placeholders", precision_recall_f1(found_cells, truth["placeholder_cells"]))
+    add("placeholders", _precision_recall_f1(found_cells, truth["placeholder_cells"]))
     rows[-1]["injected"] = len(truth["placeholder_cells"])
 
     # Duplikate: gefunden = alle Zeilen einer Gruppe außer dem ersten Vorkommen (= die Kopien)
-    found_groups = quiet(pipeline.find_duplicates, broken, broken_schema)
+    found_groups = _quiet(pipeline.find_duplicates, broken, broken_schema)
     found_copies = {row for group in found_groups for row in group[1:]}
-    add("duplicates", precision_recall_f1(found_copies, truth["duplicate_rows"]))
+    add("duplicates", _precision_recall_f1(found_copies, truth["duplicate_rows"]))
     rows[-1]["injected"] = len(truth["duplicate_rows"])
 
     # Label-Rauschen in zwei Varianten (dieselbe kaputte Kopie, nur der Parameter strict unterscheidet sich)
     for variant, strict in [("label noise (careful)", False), ("label noise (strict)", True)]:
-        found_labels = quiet(pipeline.find_wrong_labels, broken, broken_schema, strict=strict)
-        rows += evaluate_label_noise(found_labels, truth, variant)
+        found_labels = _quiet(pipeline.find_wrong_labels, broken, broken_schema, strict=strict)
+        rows += _evaluate_label_noise(found_labels, truth, variant)
 
     # Leakage: Spalten-Ebene
-    found_leaks = quiet(pipeline.find_leakages, broken, broken_schema)
-    add("leakage", precision_recall_f1(found_leaks, truth["leak_columns"]))
+    found_leaks = _quiet(pipeline.find_leakages, broken, broken_schema)
+    add("leakage", _precision_recall_f1(found_leaks, truth["leak_columns"]))
     rows[-1]["injected"] = len(truth["leak_columns"])
 
     for row in rows:
@@ -263,7 +263,7 @@ def run_one_seed(base, schema, seed):
 # Schritt 6: Tabelle + CSV
 # ---------------------------------------------------------------------------
 
-def summarize(per_seed):
+def _summarize(per_seed):
     """Mittelwert und Standardabweichung über die Seeds, pro Fehlerart (und Klasse)."""
     metrics = ["precision", "recall", "f1"]
     grouped = per_seed.groupby(["error", "class"], sort=False)
@@ -274,7 +274,7 @@ def summarize(per_seed):
     return summary.reset_index()
 
 
-def format_table(summary):
+def _format_table(summary):
     """Macht aus dem Summary eine lesbare Tabelle mit 'Mittelwert +/- Streuung'."""
     table = summary[["error", "class"]].copy()
     for metric in ["precision", "recall", "f1"]:
@@ -283,14 +283,14 @@ def format_table(summary):
     return table
 
 
-def print_results(summary):
+def _print_results(summary):
     """Gibt die Tabellen für EINE Basis aus: gesamt, Label-Rauschen pro Klasse."""
     overall = summary[summary["class"] == "all"]
     print("\n=== Precision / Recall / F1 pro Fehlerart (Mittelwert +/- Streuung über %d Seeds) ===" % len(SEEDS))
-    print(format_table(overall).drop(columns="class").to_string(index=False))
+    print(_format_table(overall).drop(columns="class").to_string(index=False))
 
     per_class = summary[(summary["class"] != "all") & summary["error"].str.startswith("label noise")]
-    per_class_table = format_table(per_class)
+    per_class_table = _format_table(per_class)
     per_class_table.insert(2, "rows_in_class", per_class["rows_in_class"].round(0).astype(int).values)
     print("\n=== Label-Rauschen pro Klasse (Klasse = ursprüngliche Klasse der Zeile) ===")
     print(per_class_table.to_string(index=False))
@@ -302,15 +302,15 @@ def main():
         schema = json.load(schema_file)
 
     # beide Basen: train.csv (mit clean() bereinigt) und der saubere Originaldatensatz
-    bases = {"train.csv cleaned": load_clean_base(schema),
-             "original covtype": load_original_base(schema)}
+    bases = {"train.csv cleaned": _load_clean_base(schema),
+             "original covtype": _load_original_base(schema)}
 
     rows = []
     for base_name, base in bases.items():
         print(f"\n################ Basis: {base_name} ({len(base)} rows, {base.shape[1]} columns, seeds {SEEDS}) ################")
         base_rows = []
         for seed in SEEDS:
-            base_rows += run_one_seed(base, schema, seed)
+            base_rows += _run_one_seed(base, schema, seed)
         base_per_seed = pd.DataFrame(base_rows)
         base_per_seed.insert(0, "base", base_name)
         rows.append(base_per_seed)
@@ -320,14 +320,14 @@ def main():
         column_results = base_per_seed[base_per_seed["error"].isin(["unit errors", "placeholders"])].copy()
         column_results["column"] = np.where(column_results["error"] == "unit errors",
                                             column_results["unit_column"], column_results["placeholder_column"])
-        print_results(summarize(base_per_seed))
+        _print_results(_summarize(base_per_seed))
         print("\n=== Einheitenfehler und Platzhalter pro Seed (die Spalte wird zufällig gewählt) ===")
         print(column_results[["error", "seed", "column", "precision", "recall", "tp", "fp", "fn"]]
               .round(3).to_string(index=False))
 
     # CSV: einmal pro Seed (alle Rohwerte), einmal zusammengefasst; beide mit Spalte "base"
     per_seed = pd.concat(rows, ignore_index=True)
-    summary = pd.concat([summarize(group).assign(base=name) for name, group in per_seed.groupby("base", sort=False)])
+    summary = pd.concat([_summarize(group).assign(base=name) for name, group in per_seed.groupby("base", sort=False)])
     summary.insert(0, "base", summary.pop("base"))
     RESULTS_DIR.mkdir(exist_ok=True)
     per_seed.to_csv(RESULTS_DIR / "evaluation_per_seed.csv", index=False)

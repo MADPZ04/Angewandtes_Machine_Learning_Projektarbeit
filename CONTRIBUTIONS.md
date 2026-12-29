@@ -30,10 +30,13 @@
 - Fehlende Werte (Platzhalter) Erkennung und Reparatur 
 - Duplikate: Erkennung und Reparatur
 - `dummy_main.py`: Validierungssplit, Ablation und Export der `predictions.csv`
+- Korrelationsanalyse in `plots.py`: Zusammenhang der Features mit der Zielvariable und untereinander
+- Interne Funktionen in `plots.py` und `evaluation.py` nach den Coding Guidelines benannt (`_` am Anfang)
+- `predictions.csv` zusätzlich in `results/`
 - `requirements.txt`, README und Coding Guidelines
 - Zusammenführung aller Module in eine einzige `clean.py`
 - Planung: erste Issues
 - Code-Reviews (#15, #19, #23, #26, #29, #30, #31, #32, #34) und Merge der Pull Requests
-- Behebung der im Review gefundenen Fehler direkt auf `main`:
+- Behebung der im Review gefundenen Fehler direkt auf `main` (nach #29, #30, #31 und #32)
 
 Die Nummern beziehen sich auf Pull Requests und Issues auf GitHub. Die Nutzung von KI-Werkzeugen ist in [AI_USAGE.md](AI_USAGE.md) dokumentiert.

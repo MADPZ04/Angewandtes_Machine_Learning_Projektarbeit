@@ -42,6 +42,8 @@ VALIDATION_FOLDS = 5
 RANDOM_SEED = 42
 
 DPI = 150
+# so viele Features zeigt das Bild zum Zusammenhang mit der Zielvariable höchstens
+MAX_CORRELATION_FEATURES = 15
 
 # deutsche Namen für die Beschriftung der Bilder (in den CSV-Dateien stehen englische Namen).
 # unbekannte Namen werden unverändert angezeigt
@@ -64,13 +66,13 @@ STEP_NAMES_DE = {"unit errors": "Einheitenfehler",
 # Hilfsfunktionen
 # ---------------------------------------------------------------------------
 
-def quiet(function, *args, **kwargs):
+def _quiet(function, *args, **kwargs):
     """Ruft eine Funktion aus clean.py auf, ohne dass ihre vielen print-Ausgaben das Terminal füllen."""
     with contextlib.redirect_stdout(io.StringIO()):
         return function(*args, **kwargs)
 
 
-def save_figure(figure, file_name):
+def _save_figure(figure, file_name):
     """Speichert das Bild als PNG (dpi=150) in results/figures/ und schließt es."""
     FIGURES_DIR.mkdir(parents=True, exist_ok=True)
     path = FIGURES_DIR / file_name
@@ -79,13 +81,13 @@ def save_figure(figure, file_name):
     print(f"saved: {path}")
 
 
-def split_train_validation(train, schema):
+def _split_train_validation(train, schema):
     """Baut den Validierungs-Split von dummy_main.py nach (StratifiedGroupKFold, 5 Folds, Seed 42).
 
     Alle Kopien einer Duplikat-Gruppe (find_duplicates) landen im selben Teil.
     Gibt (train_part, validation_part) zurück.
     """
-    duplicate_groups = quiet(pipeline.find_duplicates, train, schema)
+    duplicate_groups = _quiet(pipeline.find_duplicates, train, schema)
     # jede Zeile ist ihre eigene Gruppe, Zeilen einer Duplikatgruppe teilen sich den Index ihres Originals
     group_of_row = pd.Series(train.index, index=train.index)
     for group in duplicate_groups:
@@ -116,7 +118,7 @@ def plot_class_distribution(train, schema):
     axis.set_xlabel("Waldtyp")
     axis.set_ylabel("Anzahl Zeilen")
     axis.set_ylim(0, counts.max() * 1.1)  # Platz für den Text über dem höchsten Balken
-    save_figure(figure, "klassenverteilung.png")
+    _save_figure(figure, "klassenverteilung.png")
 
 
 # ---------------------------------------------------------------------------
@@ -129,7 +131,7 @@ def plot_unit_errors_before_after(train, train_clean, schema):
     Welche Spalten betroffen sind, sagt find_unit_errors. Links ist die zweite Wertegruppe
     (falsche Einheit) als eigener Berg zu sehen, rechts ist sie verschwunden.
     """
-    found_unit_errors = quiet(pipeline.find_unit_errors, train, schema)
+    found_unit_errors = _quiet(pipeline.find_unit_errors, train, schema)
     if not found_unit_errors:
         print("no unit errors found, skipped: elevation_vorher_nachher.png")
         return
@@ -148,7 +150,7 @@ def plot_unit_errors_before_after(train, train_clean, schema):
         for axis in (left, right):
             axis.set_xlabel(column)
             axis.set_ylabel("Anzahl Zeilen")
-    save_figure(figure, "elevation_vorher_nachher.png")
+    _save_figure(figure, "elevation_vorher_nachher.png")
 
 
 # ---------------------------------------------------------------------------
@@ -161,7 +163,7 @@ def plot_train_test_distribution(train, test, train_clean, schema):
     Gezeigt werden die Spalten, die find_distributional_differences meldet (train und test
     unterschiedlich verteilt). Der Balken "nach clean()" zeigt, was die Reparatur (Oversampling) daraus macht.
     """
-    found = quiet(pipeline.find_distributional_differences, train, test, schema)["binary"]
+    found = _quiet(pipeline.find_distributional_differences, train, test, schema)["binary"]
     if not found:
         print("no distributional differences found, skipped: verteilung_train_test.png")
         return
@@ -186,7 +188,7 @@ def plot_train_test_distribution(train, test, train_clean, schema):
     axis.set_ylabel("Anteil der Zeilen mit Wert 1")
     axis.yaxis.set_major_formatter(PercentFormatter(xmax=1))
     axis.legend()
-    save_figure(figure, "verteilung_train_test.png")
+    _save_figure(figure, "verteilung_train_test.png")
 
 
 # ---------------------------------------------------------------------------
@@ -223,14 +225,14 @@ def plot_detection_precision_recall():
     axis.set_ylabel("Precision / Recall")
     # Legende unter dem Bild, damit sie keinen Balken verdeckt
     axis.legend(loc="upper center", bbox_to_anchor=(0.5, -0.2), ncol=2)
-    save_figure(figure, "fehlererkennung_precision_recall.png")
+    _save_figure(figure, "fehlererkennung_precision_recall.png")
 
 
 # ---------------------------------------------------------------------------
 # Bild 5: Ablation
 # ---------------------------------------------------------------------------
 
-def translate_configuration(configuration):
+def _translate_configuration(configuration):
     """Übersetzt z. B. "only duplicates" -> "nur Duplikate", "cumulative up to leakages" -> "kumuliert bis Leakage"."""
     for prefix, prefix_de in [("only ", "nur "), ("cumulative up to ", "kumuliert bis ")]:
         if configuration.startswith(prefix):
@@ -256,13 +258,13 @@ def plot_ablation():
     axis.barh(positions, summary["delta_mean"], xerr=summary["delta_std"], color=colors, capsize=3)
     axis.axvline(0, color="black", linewidth=1)  # 0 = gleich wie die Baseline
     axis.set_yticks(positions)
-    axis.set_yticklabels([translate_configuration(name) for name in summary["configuration"]])
+    axis.set_yticklabels([_translate_configuration(name) for name in summary["configuration"]])
     axis.invert_yaxis()  # erste Konfiguration oben
     axis.set_title("Ablation: Veränderung des Macro-F1 gegenüber der Baseline (ohne Reparatur)")
     axis.set_xlabel("Veränderung des Macro-F1 (Mittelwert und Standardabweichung über 3 Seeds)")
     axis.legend(handles=[Patch(color="tab:blue", label="Schritt einzeln"),
                          Patch(color="tab:orange", label="Schritte kumuliert")], loc="lower left")
-    save_figure(figure, "ablation.png")
+    _save_figure(figure, "ablation.png")
 
 
 # ---------------------------------------------------------------------------
@@ -277,12 +279,12 @@ def plot_confusion_matrix(train, schema):
     wie sich die Zeilen eines echten Waldtyps auf die vorhergesagten Waldtypen verteilen.
     """
     target = schema["target"]
-    train_part, validation_part = split_train_validation(train, schema)
+    train_part, validation_part = _split_train_validation(train, schema)
     validation_labels = validation_part[target]
     validation_features = validation_part.drop(columns=[target])
 
-    train_part_clean = quiet(pipeline.clean, train_part, schema, test=validation_features)
-    validation_clean = quiet(pipeline.clean, validation_features, schema, train_clean=train_part_clean)
+    train_part_clean = _quiet(pipeline.clean, train_part, schema, test=validation_features)
+    validation_clean = _quiet(pipeline.clean, validation_features, schema, train_clean=train_part_clean)
     predicted_labels = fit_predict(train_part_clean, validation_clean, schema)
 
     classes = sorted(validation_labels.unique())
@@ -306,7 +308,70 @@ def plot_confusion_matrix(train, schema):
     axis.set_xlabel("Vorhergesagter Waldtyp")
     axis.set_ylabel("Waldtyp laut Label")
     figure.colorbar(image, ax=axis, label="Anteil")
-    save_figure(figure, "confusion_matrix.png")
+    _save_figure(figure, "confusion_matrix.png")
+
+
+# ---------------------------------------------------------------------------
+# Bild 7 und 8: Korrelationsanalyse
+# ---------------------------------------------------------------------------
+
+def _correlation_ratio(values, labels):
+    """Korrelationsverhältnis eta zwischen einem Feature und der Zielvariable (0 = kein Zusammenhang, 1 = maximal).
+
+    Die Klassen haben keine Reihenfolge, eine Pearson-Korrelation mit den Klassennummern wäre deshalb sinnlos.
+    eta^2 = Anteil der Streuung des Features, der durch die Unterschiede zwischen den Klassen erklärt wird.
+    """
+    total_variation = ((values - values.mean()) ** 2).sum()
+    if total_variation == 0:
+        return 0.0
+    class_means = values.groupby(labels).transform("mean")
+    return float(np.sqrt(((class_means - values.mean()) ** 2).sum() / total_variation))
+
+
+def plot_target_correlation(train_repaired, schema):
+    """Waagerechte Balken: Zusammenhang (eta) der stärksten Features mit der Zielvariable."""
+    target = schema["target"]
+    columns = [column for column in schema["columns"]
+               if column in train_repaired.columns and column not in (schema["id"], target)]
+    ratios = pd.Series({column: _correlation_ratio(train_repaired[column], train_repaired[target])
+                        for column in columns}).sort_values(ascending=False)
+    strongest = ratios.head(MAX_CORRELATION_FEATURES)
+
+    figure, axis = plt.subplots(figsize=(9, 6))
+    axis.barh(strongest.index, strongest.values, height=0.65, color="tab:blue")
+    for position, value in enumerate(strongest.values):
+        axis.text(value + 0.01, position, f"{value:.2f}", va="center", fontsize=9)
+    axis.invert_yaxis()  # stärkster Zusammenhang oben
+    axis.set_xlim(0, 1)
+    axis.set_title(f"Zusammenhang mit dem Waldtyp: die {len(strongest)} stärksten von {len(ratios)} Features")
+    axis.set_xlabel("Korrelationsverhältnis eta (0 = kein Zusammenhang, 1 = maximal)")
+    axis.spines[["top", "right"]].set_visible(False)
+    _save_figure(figure, "korrelation_zielvariable.png")
+    print(ratios.round(3).head(MAX_CORRELATION_FEATURES).to_string())
+
+
+def plot_feature_correlation(train_repaired, schema):
+    """Heatmap: Pearson-Korrelation der numerischen Features untereinander."""
+    columns = [column for column, column_type in schema["columns"].items()
+               if column_type == "numeric" and column in train_repaired.columns
+               and column not in (schema["id"], schema["target"])]
+    matrix = train_repaired[columns].corr()
+
+    figure, axis = plt.subplots(figsize=(10, 8.5))
+    image = axis.imshow(matrix, cmap="RdBu_r", vmin=-1, vmax=1)
+    for row in range(len(columns)):
+        for column in range(len(columns)):
+            value = matrix.iloc[row, column]
+            # weißer Text auf dunklen Feldern, schwarzer Text auf hellen
+            axis.text(column, row, f"{value:.2f}", ha="center", va="center", fontsize=9,
+                      color="white" if abs(value) > 0.6 else "black")
+    axis.set_xticks(range(len(columns)))
+    axis.set_xticklabels(columns, rotation=45, ha="right")
+    axis.set_yticks(range(len(columns)))
+    axis.set_yticklabels(columns)
+    axis.set_title("Korrelation der numerischen Features untereinander (Pearson)")
+    figure.colorbar(image, ax=axis, label="Korrelation")
+    _save_figure(figure, "korrelation_features.png")
 
 
 # ---------------------------------------------------------------------------
@@ -319,7 +384,11 @@ def main():
     test = pd.read_csv(DATA_DIR / "test.csv")
 
     # train nach clean(), benutzt für Bild 2 und 3 (test wird wie in dummy_main.py nur zum Vergleich übergeben)
-    train_clean = quiet(pipeline.clean, train, schema, test=test)
+    train_clean = _quiet(pipeline.clean, train, schema, test=test)
+
+    # für die Korrelation: ohne kopierte Zeilen und ohne Label-Prüfung. Diese entfernt Zeilen, die nicht zum
+    # Modell passen, und würde den Zusammenhang mit der Zielvariable stärker aussehen lassen, als er ist
+    train_repaired = _quiet(pipeline.clean, train, schema, test=test, skip=["wrong labels", "distributional differences"])
 
     plot_class_distribution(train, schema)
     plot_unit_errors_before_after(train, train_clean, schema)
@@ -327,6 +396,8 @@ def main():
     plot_detection_precision_recall()
     plot_ablation()
     plot_confusion_matrix(train, schema)
+    plot_target_correlation(train_repaired, schema)
+    plot_feature_correlation(train_repaired, schema)
 
     print(f"Laufzeit: {time.perf_counter() - start:.1f} s")
 
