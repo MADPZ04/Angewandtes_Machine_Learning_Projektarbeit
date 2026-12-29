@@ -18,7 +18,7 @@ import time
 from pathlib import Path
 
 import matplotlib
-matplotlib.use("Agg")  # draw into files only, no window needed
+matplotlib.use("Agg")  # nur in Dateien zeichnen, kein Fenster nötig
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -33,18 +33,18 @@ DATA_DIR = Path(__file__).parent / "docs" / "team_01"
 RESULTS_DIR = Path(__file__).parent / "results"
 FIGURES_DIR = RESULTS_DIR / "figures"
 
-# the fixed model (do not change) lives in docs/team_01/festes_modell.py
+# das feste Modell (nicht ändern) liegt in docs/team_01/festes_modell.py
 sys.path.insert(0, str(DATA_DIR))
 from festes_modell import fit_predict
 
-# same split as split_train_validation() in dummy_main.py (keep both in sync)
+# gleiche Aufteilung wie split_train_validation() in dummy_main.py (beide gleich halten)
 VALIDATION_FOLDS = 5
 RANDOM_SEED = 42
 
 DPI = 150
 
-# German names for the labels in the figures (the CSV files use English names).
-# unknown names are shown unchanged
+# deutsche Namen für die Beschriftung der Bilder (in den CSV-Dateien stehen englische Namen).
+# unbekannte Namen werden unverändert angezeigt
 ERROR_NAMES_DE = {"unit errors": "Einheitenfehler",
                   "placeholders": "Platzhalter",
                   "duplicates": "Duplikate",
@@ -86,7 +86,7 @@ def split_train_validation(train, schema):
     Gibt (train_part, validation_part) zurück.
     """
     duplicate_groups = quiet(pipeline.find_duplicates, train, schema)
-    # every row is its own group, rows of a duplicate group share the index of their original
+    # jede Zeile ist ihre eigene Gruppe, Zeilen einer Duplikatgruppe teilen sich den Index ihres Originals
     group_of_row = pd.Series(train.index, index=train.index)
     for group in duplicate_groups:
         group_of_row.loc[group] = group[0]
@@ -108,14 +108,14 @@ def plot_class_distribution(train, schema):
 
     figure, axis = plt.subplots(figsize=(8, 5))
     bars = axis.bar([str(label) for label in counts.index], counts.values, color="tab:green")
-    # percent value above each bar
+    # Prozentwert über jedem Balken
     for bar, share in zip(bars, shares):
         axis.text(bar.get_x() + bar.get_width() / 2, bar.get_height(), f"{share:.1%}",
                   ha="center", va="bottom")
     axis.set_title("Klassenverteilung in train.csv")
     axis.set_xlabel("Waldtyp")
     axis.set_ylabel("Anzahl Zeilen")
-    axis.set_ylim(0, counts.max() * 1.1)  # room for the text above the highest bar
+    axis.set_ylim(0, counts.max() * 1.1)  # Platz für den Text über dem höchsten Balken
     save_figure(figure, "klassenverteilung.png")
 
 
@@ -138,7 +138,7 @@ def plot_unit_errors_before_after(train, train_clean, schema):
     figure, axes = plt.subplots(len(columns), 2, figsize=(12, 4.5 * len(columns)), squeeze=False,
                                 sharex="row", sharey="row")
     for row, column in enumerate(columns):
-        # same bins for both plots, so they are easy to compare
+        # gleiche Bins in beiden Bildern, damit man sie leicht vergleichen kann
         bins = np.linspace(train[column].min(), train[column].max(), 60)
         left, right = axes[row]
         left.hist(train[column].dropna(), bins=bins, color="tab:red")
@@ -208,20 +208,20 @@ def plot_detection_precision_recall():
                                           (width / 2, "recall", "Recall", "tab:orange")]:
         means = summary[f"{measure}_mean"].to_numpy()
         stds = summary[f"{measure}_std"].to_numpy()
-        # precision and recall lie between 0 and 1, so the error bars are cut at 0 and 1
+        # Precision und Recall liegen zwischen 0 und 1, deshalb werden die Fehlerbalken bei 0 und 1 abgeschnitten
         error_bars = [np.minimum(stds, means), np.minimum(stds, 1 - means)]
         axis.bar(positions + offset, means, width, yerr=error_bars, capsize=4, label=label, color=color)
-        # value above every bar (above the error bar, so the line does not cross the number)
+        # Wert über jedem Balken (über dem Fehlerbalken, damit die Linie die Zahl nicht kreuzt)
         for position, mean, upper_error in zip(positions + offset, means, error_bars[1]):
             axis.text(position, mean + upper_error + 0.02, f"{mean:.2f}", ha="center", va="bottom", fontsize=9)
     axis.set_xticks(positions)
     axis.set_xticklabels([ERROR_NAMES_DE.get(error, error) for error in summary["error"]])
-    axis.set_ylim(0, 1.12)  # room above 1.0, so bars at 1.0 and their values stay visible
+    axis.set_ylim(0, 1.12)  # Platz oberhalb von 1.0, damit Balken bei 1.0 und ihre Werte sichtbar bleiben
     axis.set_yticks(np.arange(0, 1.01, 0.2))
     axis.set_title("Erkennung selbst eingebauter Fehler (Mittelwert und Standardabweichung über 3 Seeds)")
     axis.set_xlabel("Fehlerart")
     axis.set_ylabel("Precision / Recall")
-    # legend below the plot, so it does not hide any bar
+    # Legende unter dem Bild, damit sie keinen Balken verdeckt
     axis.legend(loc="upper center", bbox_to_anchor=(0.5, -0.2), ncol=2)
     save_figure(figure, "fehlererkennung_precision_recall.png")
 
@@ -254,10 +254,10 @@ def plot_ablation():
 
     figure, axis = plt.subplots(figsize=(10, 7))
     axis.barh(positions, summary["delta_mean"], xerr=summary["delta_std"], color=colors, capsize=3)
-    axis.axvline(0, color="black", linewidth=1)  # 0 = same as baseline
+    axis.axvline(0, color="black", linewidth=1)  # 0 = gleich wie die Baseline
     axis.set_yticks(positions)
     axis.set_yticklabels([translate_configuration(name) for name in summary["configuration"]])
-    axis.invert_yaxis()  # first configuration on top
+    axis.invert_yaxis()  # erste Konfiguration oben
     axis.set_title("Ablation: Veränderung des Macro-F1 gegenüber der Baseline (ohne Reparatur)")
     axis.set_xlabel("Veränderung des Macro-F1 (Mittelwert und Standardabweichung über 3 Seeds)")
     axis.legend(handles=[Patch(color="tab:blue", label="Schritt einzeln"),
@@ -286,21 +286,21 @@ def plot_confusion_matrix(train, schema):
     predicted_labels = fit_predict(train_part_clean, validation_clean, schema)
 
     classes = sorted(validation_labels.unique())
-    # normalize="true": every row (= real class) adds up to 1
+    # normalize="true": jede Zeile (= echte Klasse) ergibt zusammen 1
     matrix = confusion_matrix(validation_labels, predicted_labels, labels=classes, normalize="true")
 
     figure, axis = plt.subplots(figsize=(8, 7))
     image = axis.imshow(matrix, cmap="Blues", vmin=0, vmax=1)
     for row in range(len(classes)):
         for column in range(len(classes)):
-            # white text on dark cells, black text on light cells
+            # weißer Text auf dunklen Feldern, schwarzer Text auf hellen
             color = "white" if matrix[row, column] > 0.5 else "black"
             axis.text(column, row, f"{matrix[row, column]:.2f}", ha="center", va="center", color=color)
     axis.set_xticks(range(len(classes)))
     axis.set_xticklabels(classes)
     axis.set_yticks(range(len(classes)))
     axis.set_yticklabels(classes)
-    # the validation labels come from train.csv and contain label noise themselves
+    # die Validierungs-Labels stammen aus train.csv und enthalten selbst Label-Rauschen
     axis.set_title("Confusion Matrix auf dem Validierungsteil (Seed 42)\n"
                    "Anteile pro Waldtyp laut Label, die Labels enthalten selbst Fehler")
     axis.set_xlabel("Vorhergesagter Waldtyp")
@@ -318,7 +318,7 @@ def main():
     train = pd.read_csv(DATA_DIR / "train.csv")
     test = pd.read_csv(DATA_DIR / "test.csv")
 
-    # train after clean(), used by figure 2 and 3 (test is passed along for comparison only, as in dummy_main.py)
+    # train nach clean(), benutzt für Bild 2 und 3 (test wird wie in dummy_main.py nur zum Vergleich übergeben)
     train_clean = quiet(pipeline.clean, train, schema, test=test)
 
     plot_class_distribution(train, schema)

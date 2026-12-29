@@ -228,6 +228,14 @@ def test_find_discordant_values():
     assert "Elevation" not in found_discordant_values
 
 
+def test_find_discordant_values_ignores_large_group():
+    """Viele verschiedene Extremwerte sind eine eigene Gruppe, keine Einzelfälle."""
+    dataset = _dataset()
+    dataset.loc[dataset.index[:20], "Hillshade_3pm"] = [100000.0 + number for number in range(20)]   # 10 %
+
+    assert "Hillshade_3pm" not in cleaning.find_discordant_values(dataset, _schema())
+
+
 def test_repair_discordant_values():
     """repair_discordant_values kappt nur den unmöglichen Wert, die Zeile bleibt erhalten."""
     dataset = _dataset()
@@ -284,6 +292,45 @@ def test_clean_handles_categorical_column():
 
     assert "Wilderness_Area_3" not in cleaned_dataset.columns
     assert {"Wilderness_Area_3_wald", "Wilderness_Area_3_offen"}.issubset(cleaned_dataset.columns)
+
+
+def _clean_train_and_test(train_values, test_values, column="Wilderness_Area_3"):
+    """Setzt in train und test die Werte einer Spalte und lässt beide durch clean() laufen."""
+    train, test = _dataset(), _dataset().drop(columns=["Cover_Type"])
+    train[column], test[column] = train_values, test_values
+    skip = ["wrong labels", "other"]
+    train_clean = cleaning.clean(train, _schema(), test=test, skip=skip)
+    return train_clean, cleaning.clean(test, _schema(), train_clean=train_clean, skip=skip)
+
+
+def test_clean_text_columns_same_columns_in_train_and_test():
+    """Train und Test haben nach clean() dieselben, rein numerischen Spalten, egal welche Kategorien vorkommen."""
+    both = ["wald", "offen"] * 100
+    cases = {"gleiche Kategorien": (both, both),
+             "Test nur eine Kategorie": (both, "wald"),
+             "Test leer": (both, np.nan),
+             "Test freier Text": (both, ["Text {}".format(number) for number in range(200)]),
+             "Train nur eine Kategorie": ("wald", both),
+             "Train freier Text": (["Text {}".format(number) for number in range(200)], both),
+             "Train Zahl, Test Text": ([0, 1] * 100, both),
+             "Train Zahl, Test Zahl als Text": ([0, 1] * 100, ["0", "1"] * 100)}
+    for name, (train_values, test_values) in cases.items():
+        train_clean, test_clean = _clean_train_and_test(train_values, test_values)
+        assert set(train_clean.columns) - {"Cover_Type"} == set(test_clean.columns), name
+        assert all(test_clean[column].dtype.kind in "ifb" for column in test_clean.columns), name
+        assert len(test_clean) == 200 and not test_clean.isna().any().any(), name
+
+
+def test_repair_categorical_values_with_similar_names():
+    """Eine Spalte, deren Name mit dem Namen einer anderen beginnt, bekommt nicht deren Kategorien."""
+    schema = {"target": "y", "id": "row_id", "columns": {"Soil": "binary", "Soil_Type": "binary"}}
+    train = pd.DataFrame({"Soil": ["a", "b"] * 5, "Soil_Type": ["c", "d"] * 5})
+    train_clean = cleaning.repair_categorical_values(train, cleaning.find_categorical_values(train, schema))
+    test_clean = cleaning.repair_categorical_values(train, cleaning.find_categorical_values(train, schema),
+                                                    train_clean=train_clean)
+
+    assert set(train_clean.columns) == {"Soil_a", "Soil_b", "Soil_Type_c", "Soil_Type_d"}
+    assert test_clean[train_clean.columns].equals(train_clean)
 
 
 def test_real_dataset():

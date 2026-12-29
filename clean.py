@@ -1,32 +1,32 @@
-# imports of libs
+# Importe der Bibliotheken
 
-# imports of libs for error repair
+# Importe für die Fehlerreparatur
 import numpy as np
 import pandas as pd
 
-# imports of libs for error find
+# Importe für die Fehlersuche
 # import numpy as np
 from lightgbm import LGBMClassifier
 from sklearn.model_selection import StratifiedKFold, cross_val_predict
 
-# imports of libs for clean
+# Importe für clean
 #import pandas as pd
 #from . import errors_find
 #from . import errors_repair
 #from . import errors_plot
 #from . import import_basicdataset
 
-################ error repair ################
+################ Fehlerreparatur ################
 
-# every class of the target keeps at least this share of the largest class after balancing
-# (macro F1 weights all classes equally: a class with 265 rows counts as much as one with 20 000)
+# jede Klasse der Zielspalte hat nach dem Ausgleich mindestens diesen Anteil der größten Klasse
+# (Macro-F1 gewichtet alle Klassen gleich: eine Klasse mit 265 Zeilen zählt so viel wie eine mit 20 000)
 _MIN_CLASS_SHARE_OF_LARGEST = 0.10
-# one column never adds more than this share of the current rows (keeps runtime and overfitting in check)
+# eine Spalte fügt nie mehr als diesen Anteil der aktuellen Zeilen hinzu (begrenzt Laufzeit und Overfitting)
 _MAX_ADDED_SHARE = 0.5
-# fixed seed: the same data always gives the same copies (the score stays reproducible)
+# fester Seed: gleiche Daten ergeben immer die gleichen Kopien (der Score bleibt reproduzierbar)
 _REPAIR_RANDOM_STATE = 0
 
-# private/ helper functions
+# private Hilfsfunktionen
 
 def _as_numbers(values):
     """Wandelt eine Spalte in float um (Leerzeichen werden entfernt, Komma gilt als Dezimaltrennzeichen).
@@ -38,7 +38,7 @@ def _as_numbers(values):
     text = values.astype(str).str.strip().str.replace(",", ".", regex=False)
     return pd.to_numeric(text, errors="coerce")
 
-# public functions
+# öffentliche Funktionen
 
 def repair_wrong_datatypes(dataset, found_wrong_datatypes):
     """Wandelt Spalten, die als Text geliefert wurden, in Zahlen um. train + test.
@@ -63,23 +63,33 @@ def repair_categorical_values(dataset, found_categorical_values, train_clean=Non
     """Wandelt kategorische Textspalten in One-Hot-Spalten um (je Kategorie eine 0/1-Spalte). train + test.
 
     found_categorical_values kommt von find_categorical_values.
-    train: die Kategorien kommen aus dem Datensatz selbst.
-    test:  die Kategorien kommen aus den One-Hot-Spalten von train_clean, damit train und test
-           dieselben Spalten haben; unbekannte Werte werden 0 (keine Kategorie).
+    train: die Kategorien kommen aus dem Datensatz selbst. Eine Textspalte ohne brauchbare Kategorien
+           (nur ein Wert oder freier Text) wird ersatzlos entfernt, das Modell kann sie nicht lesen.
+    test:  maßgeblich ist train_clean, damit train und test immer dieselben Spalten haben, auch wenn im
+           Test Kategorien fehlen; unbekannte Werte werden 0 (keine Kategorie). Ist die Spalte in
+           train_clean eine Zahl, wird der Text zu NaN (füllt danach repair_missing_values).
     Die Textspalte wird entfernt. Gibt den bereinigten Datensatz zurück.
     """
     print("-------------------------- Repair categorical values -------------------------")
     cleaned_dataset = dataset.copy()
-    for column in found_categorical_values:
-        if column not in cleaned_dataset.columns:
+    columns = [column for column in found_categorical_values if column in cleaned_dataset.columns]
+    if train_clean is not None:
+        # auch Spalten, die im Test kein Text sind (z. B. komplett leer), im Train aber kodiert wurden
+        columns += [column for column in dataset.columns if column not in columns and column not in train_clean.columns]
+    # längster Name zuerst: "Soil_Type" muss vor "Soil" kodiert werden, beide passen zu "Soil_Type_..."
+    for column in sorted(columns, key=len, reverse=True):
+        if train_clean is not None and column in train_clean.columns:
+            cleaned_dataset[column] = _as_numbers(cleaned_dataset[column])
+            print ("Set text in {} to missing, the column is numeric in train...".format(column))
             continue
-        if train_clean is not None and column not in train_clean.columns:
-            # test: the categories are the suffixes of the one-hot columns in train_clean
-            train_columns = [train_column for train_column in train_clean.columns
-                             if train_column.startswith(column + "_")]
-            categories = [train_column[len(column) + 1:] for train_column in train_columns]
+        if train_clean is not None:
+            # Test: die Kategorien sind die Endungen der One-Hot-Spalten in train_clean
+            categories = [train_column[len(column) + 1:] for train_column in train_clean.columns
+                          if train_column.startswith(column + "_") and train_column not in cleaned_dataset.columns]
+            if not categories and column not in found_categorical_values:
+                continue   # keine kodierte Spalte, z. B. eine Leakage-Spalte (wird später entfernt)
         else:
-            categories = [str(category).strip() for category in sorted(cleaned_dataset[column].dropna().unique())]
+            categories = found_categorical_values[column]["categories"]
         values = cleaned_dataset[column].astype(str).str.strip()
         for category in categories:
             one_hot_column = "{}_{}".format(column, category)
@@ -160,7 +170,7 @@ def repair_missing_values(dataset, found_missing_values, schema, train_clean=Non
         cleaned_dataset[column] = cleaned_dataset[column].astype(float)
         cleaned_dataset.loc[rows, column] = np.nan
 
-        # fill value without the missing rows (in train they are NaN now, train_clean is already clean)
+        # Füllwert ohne die fehlenden Zeilen (im Train sind sie jetzt NaN, train_clean ist schon sauber)
         reference_values = cleaned_dataset[column] if reference is cleaned_dataset else reference[column]
         if schema["columns"].get(column) == "binary":
             fill_value = reference_values.mode().iloc[0]
@@ -202,7 +212,7 @@ def repair_duplicates(dataset, found_duplicates):
     rows_to_drop = [row for group in found_duplicates for row in group[1:]]
     cleaned_dataset = dataset.drop(index=rows_to_drop)
 
-    # all rows that are part of a duplicate group (originals + copies)
+    # alle Zeilen, die zu einer Duplikatgruppe gehören (Originale + Kopien)
     number_of_duplicate_rows = sum(len(group) for group in found_duplicates)
     number_of_dropped_rows = len(dataset) - len(cleaned_dataset)
     print ("Dropped {} of {} duplicate rows ({} originals kept)...".format(
@@ -271,7 +281,7 @@ def repair_distributional_differences(dataset, found_distributional_differences,
         print ("Copied {} rows with {} = 1 ({:.1%} -> {:.1%} of the test share)...".format(
             number_of_copies, column, shares["train"], shares["test"]))
 
-    # classes: compute the counts after the column oversampling, so both steps add up
+    # Klassen: erst nach dem Oversampling der Spalten zählen, damit sich beide Schritte ergänzen
     target = schema["target"]
     if target in cleaned_dataset.columns:
         balanced_dataset = pd.concat(parts)
@@ -313,23 +323,23 @@ def repair_scaling(dataset, schema, train_clean=None):
         print ("Scaled {} with mean {:.2f} and std {:.2f}...".format(column, mean, spread))
     return cleaned_dataset
 
-# this function is a placeholder for any other error finding functions that may be needed in the future
+# Platzhalter: hier können später Funktionen zum Reparieren weiterer Fehler ergänzt werden
 def repair_other_errors(found_other_errors):
-    # add docstring here
-    # TBD implement here also parameters needs to be added if needed
+    # hier Docstring ergänzen
+    # TBD: hier umsetzen, bei Bedarf auch Parameter ergänzen
 
-    # i.e. the repaired other errors are stored in a list with the row numbers
+    # z. B. werden die reparierten weiteren Fehler als Liste mit Zeilennummern gespeichert
     dataset_numbers = [0,1]
     repaired_other_errors = [dataset_numbers]
     return repaired_other_errors
 
 
-################ error find ################
+################ Fehlersuche ################
 
-# private/ helper functions
+# private Hilfsfunktionen
 
-# a real measurement repeats its values, an id-like column (e.g. Survey_ID) has a new value in almost every row.
-# more than half of the rows with a unique value -> id-like (our data: Survey_ID 0.94, next real feature 0.10)
+# eine echte Messung wiederholt ihre Werte, eine id-ähnliche Spalte (z. B. Survey_ID) hat fast in jeder Zeile einen neuen Wert.
+# mehr als 80 % eindeutige Werte -> id-ähnlich (unsere Daten: Survey_ID 0.94, nächstes echtes Feature 0.10)
 _ID_LIKE_UNIQUE_RATIO = 0.8
 
 def _find_id_like_columns(dataset, schema):
@@ -371,44 +381,44 @@ def _group_identical_rows(dataset, schema, include_target):
         ignore.add(schema["target"])
     compare_columns = [column for column in dataset.columns if column not in ignore]
 
-    # keep=False marks every row of a group, not only the copies
+    # keep=False markiert jede Zeile einer Gruppe, nicht nur die Kopien
     is_duplicate = dataset.duplicated(subset=compare_columns, keep=False)
     duplicate_rows = dataset[is_duplicate]
 
-    # sort=False + dropna=False: groups in order of appearance, NaN counts as equal value
+    # sort=False + dropna=False: Gruppen in der Reihenfolge ihres Auftretens, NaN gilt als gleicher Wert
     groups = duplicate_rows.groupby(compare_columns, sort=False, dropna=False).groups
     return [[int(row) for row in sorted(group_rows)] for group_rows in groups.values()]
 
-# known unit conversion factors (wrong unit / right unit)
+# bekannte Umrechnungsfaktoren (falsche Einheit / richtige Einheit)
 _UNIT_FACTORS = {"feet instead of meters": 3.28084,
                  "x10": 10.0,
                  "centimeters instead of meters": 100.0,
                  "millimeters instead of meters": 1000.0}
-# the two value groups must be separated by an empty range: next value at least ~28 % larger (log gap 0.25)
-# (our data: Elevation 0.48, every other column 0.15 or less)
+# zwischen den zwei Wertegruppen muss ein leerer Bereich liegen: nächster Wert mindestens ca. 28 % größer (Log-Lücke 0.25)
+# (unsere Daten: Elevation 0.48, alle anderen Spalten höchstens 0.15)
 _UNIT_MIN_LOG_GAP = 0.25
-# median ratio of the two groups may differ from the factor by about 5 % at most
+# das Median-Verhältnis der beiden Gruppen darf höchstens etwa 5 % vom Faktor abweichen
 _UNIT_FACTOR_TOLERANCE = 0.05
 
-# a placeholder value (e.g. -999) lies outside Q1 - 3*IQR ... Q3 + 3*IQR of its column,
-# occurs at least _PLACEHOLDER_MIN_COUNT times and makes up most of the outliers of that column
+# ein Platzhalter (z. B. -999) liegt außerhalb von Q1 - 3*IQR ... Q3 + 3*IQR seiner Spalte,
+# kommt mindestens _PLACEHOLDER_MIN_COUNT-mal vor und macht den Großteil der Ausreißer dieser Spalte aus
 _PLACEHOLDER_IQR_FACTOR = 3
 _PLACEHOLDER_MIN_COUNT = 20
 _PLACEHOLDER_MIN_SHARE_OF_OUTLIERS = 0.5
-# second rule: a negative value that occurs at least _PLACEHOLDER_MIN_COUNT times in a column
-# that has no other negative values is a placeholder, even inside the IQR fences (e.g. -999 in a distance)
+# zweite Regel: ein negativer Wert, der mindestens _PLACEHOLDER_MIN_COUNT-mal in einer Spalte ohne andere
+# negative Werte vorkommt, ist ein Platzhalter, auch innerhalb der IQR-Grenzen (z. B. -999 in einer Entfernung)
 
-# a column with more unique values than this share of its rows is text (e.g. a free text id), not a category
+# hat eine Spalte mehr eindeutige Werte als diesen Anteil ihrer Zeilen, ist sie freier Text und keine Kategorie
 _CATEGORICAL_MAX_UNIQUE_SHARE = 0.5
 
-# public functions
+# öffentliche Funktionen
 def find_categorical_values(dataset, schema):
     """Findet Spalten mit Textwerten, die Kategorien sind (z. B. "lehmig", "sandig").
 
     Nach dem Schritt "wrong datatypes" bleiben nur Spalten übrig, deren Werte wirklich Text sind.
-    id und target werden nicht geprüft, ebenso Spalten mit nur einem Wert oder mit mehr
-    unterschiedlichen Werten als _CATEGORICAL_MAX_UNIQUE_SHARE der Zeilen (freier Text, keine Kategorie).
-    train + test.
+    id und target werden nicht geprüft. Spalten mit nur einem Wert oder mit mehr unterschiedlichen
+    Werten als _CATEGORICAL_MAX_UNIQUE_SHARE der Zeilen (freier Text) haben keine brauchbaren
+    Kategorien: sie werden mit leerer Liste gemeldet. train + test.
 
     Gibt ein Dictionary {Spalte: {"categories": [Werte]}} zurück,
     z. B. {"Soil_Name": {"categories": ["lehmig", "sandig"]}}
@@ -421,7 +431,7 @@ def find_categorical_values(dataset, schema):
             continue
         categories = sorted({str(category).strip() for category in values.dropna().unique()})
         if len(categories) < 2 or len(categories) > _CATEGORICAL_MAX_UNIQUE_SHARE * len(values):
-            continue
+            categories = []
         found_categorical_values[column] = {"categories": categories}
 
     for column, categorical in found_categorical_values.items():
@@ -488,7 +498,7 @@ def find_unit_errors(dataset, schema):
         if len(upper_half) < 2:
             continue
 
-        # largest gap between neighbouring values (on log scale, so it is a ratio)
+        # größte Lücke zwischen benachbarten Werten (auf Log-Skala, also ein Verhältnis)
         log_gaps = np.diff(np.log(upper_half))
         gap_position = int(np.argmax(log_gaps))
         if log_gaps[gap_position] < _UNIT_MIN_LOG_GAP:
@@ -497,11 +507,11 @@ def find_unit_errors(dataset, schema):
         lower_group = values[values <= threshold]
         upper_group = values[values > threshold]
 
-        # which known factor fits the ratio of the two groups best?
+        # welcher bekannte Faktor passt am besten zum Verhältnis der beiden Gruppen?
         ratio = upper_group.median() / lower_group.median()
         unit, factor = min(_UNIT_FACTORS.items(), key=lambda unit_factor: abs(np.log(ratio / unit_factor[1])))
         factor_fits = abs(np.log(ratio / factor)) < _UNIT_FACTOR_TOLERANCE
-        # converted upper group must lie in the range of the lower group
+        # die umgerechnete obere Gruppe muss im Bereich der unteren Gruppe liegen
         range_fits = (upper_group.min() / factor >= lower_group.min() * 0.9
                       and upper_group.max() / factor <= lower_group.max() * 1.1)
         if factor_fits and range_fits:
@@ -515,9 +525,14 @@ def find_unit_errors(dataset, schema):
         print ("Found no unit errors...")
     return found_unit_errors
 
-# a discordant value lies more than this many IQR outside its column: only a transmission error can do that
-# (a rare but real value, e.g. the highest elevation, stays well inside)
+# IQR = Interquartilsabstand (interquartile range) = Q3 - Q1: die Spanne, in der die mittleren 50 % der Werte liegen
+# (Q1: 25 % der Werte sind kleiner, Q3: 75 % sind kleiner). Beispiel: Q1 = 100, Q3 = 200 -> IQR = 100,
+# mit Faktor 10 ist dann alles unter 100 - 1000 = -900 oder über 200 + 1000 = 1200 auffällig
+# ein discordant value liegt mehr als so viele IQR außerhalb seiner Spalte: das schafft nur ein Übertragungsfehler
+# (ein seltener, aber echter Wert, z. B. die größte Höhe, bleibt deutlich innerhalb)
 _DISCORDANT_IQR_FACTOR = 10
+# liegt mehr als dieser Anteil einer Spalte so weit außerhalb, ist es eine eigene Gruppe und kein Einzelfehler
+_DISCORDANT_MAX_SHARE = 0.01
 
 def find_discordant_values(dataset, schema):
     """Findet einzelne Werte, die so weit außerhalb ihrer Spalte liegen, dass sie nur Übertragungsfehler sind.
@@ -525,6 +540,8 @@ def find_discordant_values(dataset, schema):
     Ein discordant value ist ein falscher Wert (z. B. 99999 in einer Spalte mit Werten um 200),
     ein Ausreißer dagegen ein seltener, aber echter Wert. Abgrenzung zu den Platzhaltern
     (find_missing_values): Platzhalter kommen häufig vor, ein discordant value ist ein Einzelfall.
+    Liegen mehr als _DISCORDANT_MAX_SHARE der Zeilen so weit außerhalb, ist es eine eigene Gruppe
+    und die Spalte wird nicht gemeldet.
     Nur numerische Spalten, id-ähnliche Spalten werden übersprungen. train + test.
 
     Gibt ein Dictionary {Spalte: {"lower": Wert, "upper": Wert, "rows": [Index-Labels]}} zurück,
@@ -545,11 +562,11 @@ def find_discordant_values(dataset, schema):
             continue
         lower, upper = first_quartile - _DISCORDANT_IQR_FACTOR * spread, third_quartile + _DISCORDANT_IQR_FACTOR * spread
 
-        # a frequent extreme value is a placeholder or a real subpopulation, never a single transmission error
+        # ein häufiger Extremwert ist ein Platzhalter oder eine echte Teilgruppe, nie ein einzelner Übertragungsfehler
         rare_values = values.value_counts()[values.value_counts() < _PLACEHOLDER_MIN_COUNT].index
         is_discordant = dataset[column].isin(rare_values) & ((dataset[column] < lower) | (dataset[column] > upper))
         rows = [int(row) for row in dataset.index[is_discordant]]
-        if rows:
+        if rows and len(rows) <= _DISCORDANT_MAX_SHARE * len(dataset):
             found_discordant_values[column] = {"lower": float(lower), "upper": float(upper), "rows": rows}
 
     for column, error in found_discordant_values.items():
@@ -592,7 +609,7 @@ def find_missing_values(dataset, schema):
             for value, count in outliers.value_counts().items():
                 if count >= _PLACEHOLDER_MIN_COUNT and count >= _PLACEHOLDER_MIN_SHARE_OF_OUTLIERS * len(outliers):
                     placeholders.append(float(value))
-            # second rule: negative value in a column without other negative values
+            # zweite Regel: negativer Wert in einer Spalte ohne andere negative Werte
             for value, count in values[values < 0].value_counts().items():
                 other_negatives = ((values < 0) & (values != value)).sum()
                 if count >= _PLACEHOLDER_MIN_COUNT and other_negatives == 0 and float(value) not in placeholders:
@@ -642,13 +659,13 @@ def find_duplicates(dataset, schema):
     print("-------------------------- Find duplicates --------------------------")
     found_duplicates = _group_identical_rows(dataset, schema, include_target=True)
 
-    # copies = all rows of a group except the first one (the original)
+    # Kopien = alle Zeilen einer Gruppe außer der ersten (dem Original)
     number_of_copies = sum(len(group) - 1 for group in found_duplicates)
     print ("Found {} duplicates (copies) in {} groups...".format(number_of_copies, len(found_duplicates)))
     return found_duplicates
 
-# a label is suspicious if a model that did not see the row gives it less than _SUSPICIOUS_MAX_PROBABILITY
-# (strict, default). careful variant (strict=False): AND another class must get at least _SUSPICIOUS_MIN_OTHER
+# ein Label ist verdächtig, wenn ein Modell, das die Zeile nicht gesehen hat, ihm weniger als _SUSPICIOUS_MAX_PROBABILITY gibt
+# (streng, Standard). vorsichtige Variante (strict=False): UND eine andere Klasse bekommt mindestens _SUSPICIOUS_MIN_OTHER
 _SUSPICIOUS_MAX_PROBABILITY = 0.05
 _SUSPICIOUS_MIN_OTHER = 0.9
 
@@ -675,7 +692,7 @@ def find_wrong_labels(dataset, schema, strict=True):
     target = schema["target"]
     labels = dataset[target]
 
-    # 1. conflicting duplicates
+    # 1. widersprüchliche Duplikate
     conflicting_groups = []
     for group in _group_identical_rows(dataset, schema, include_target=False):
         if labels.loc[group].nunique() > 1:
@@ -683,7 +700,7 @@ def find_wrong_labels(dataset, schema, strict=True):
     conflicting_rows = [row for group in conflicting_groups for row in group]
     print ("Found {} conflicting groups ({} rows)...".format(len(conflicting_groups), len(conflicting_rows)))
 
-    # 2. suspicious labels (rows of conflicting groups are removed anyway, id-like columns would leak the label)
+    # 2. verdächtige Labels (Zeilen widersprüchlicher Gruppen werden ohnehin entfernt, id-ähnliche Spalten würden das Label verraten)
     checked = dataset[~dataset.index.isin(conflicting_rows) & labels.notna()]
     id_like_columns = _find_id_like_columns(dataset, schema)
     features = [column for column in _feature_columns(dataset, schema) if column not in id_like_columns]
@@ -720,11 +737,11 @@ def find_leakages(dataset, schema):
     print ("Found {} leaking columns: {}...".format(len(found_leakages), found_leakages))
     return found_leakages
 
-# a binary column counts as distributed differently if the share differs by at least this many
-# percentage points AND by at least this share relative to the test share (no fixed values from our data)
+# eine binäre Spalte gilt als unterschiedlich verteilt, wenn der Anteil um mindestens so viele Prozentpunkte
+# UND um mindestens diesen Anteil relativ zum Testanteil abweicht (keine festen Werte aus unseren Daten)
 _DISTRIBUTION_MIN_SHARE_DIFFERENCE = 0.005
 _DISTRIBUTION_MIN_RELATIVE_DIFFERENCE = 0.25
-# numeric columns are only reported, never repaired (a shifted median can also be a real difference)
+# numerische Spalten werden nur gemeldet, nie repariert (ein verschobener Median kann auch ein echter Unterschied sein)
 _DISTRIBUTION_MIN_NUMERIC_DEVIATION = 0.10
 
 def find_distributional_differences(train_dataset, test_dataset, schema):
@@ -751,8 +768,9 @@ def find_distributional_differences(train_dataset, test_dataset, schema):
             continue
         if column not in train_dataset.columns or column not in test_dataset.columns:
             continue
-        train_values = train_dataset[column].dropna()
-        test_values = test_dataset[column].dropna()
+        # test wird unbereinigt übergeben: Zahlen können dort noch als Text gespeichert sein
+        train_values = _as_numbers(train_dataset[column]).dropna()
+        test_values = _as_numbers(test_dataset[column]).dropna()
         if train_values.empty or test_values.empty:
             continue
 
@@ -801,7 +819,8 @@ def compare_datasets(train_dataset, test_dataset, schema):
             continue
         if column not in train_dataset.columns or column not in test_dataset.columns:
             continue
-        train_values, test_values = train_dataset[column].dropna(), test_dataset[column].dropna()
+        train_values = _as_numbers(train_dataset[column]).dropna()
+        test_values = _as_numbers(test_dataset[column]).dropna()
         if train_values.empty or test_values.empty:
             continue
 
@@ -838,12 +857,12 @@ def compare_datasets(train_dataset, test_dataset, schema):
     print ("Found {} of {} compared columns with differences...".format(number_of_differences, len(comparison)))
     return comparison
 
-# this function is a placeholder for any other error finding functions that may be needed in the future
+# Platzhalter: hier können später Funktionen zum Finden weiterer Fehler ergänzt werden
 def find_other_errors(dataset):
-    # add docstring here
-    # TBD implement here also parameters needs to be added if needed
+    # hier Docstring ergänzen
+    # TBD: hier umsetzen, bei Bedarf auch Parameter ergänzen
 
-    # i.e. the found other errors are stored in a list with the row numbers
+    # z. B. werden die gefundenen weiteren Fehler als Liste mit Zeilennummern gespeichert
     dataset_numbers = [0,1]
     found_other_errors = [dataset_numbers]
     return found_other_errors
@@ -852,9 +871,9 @@ def find_other_errors(dataset):
 
 ################ clean.py ################
 
-# public functions
+# öffentliche Funktionen
 def get_skip_list():
-    # order = order in which the steps run in clean()
+    # Reihenfolge = Reihenfolge, in der die Schritte in clean() laufen
     return ["wrong datatypes", "categorical values", "unit errors", "missing values", "discordant values",
             "missing labels", "duplicates", "wrong labels", "leakages", "distributional differences", "other"]
 
@@ -869,14 +888,14 @@ def clean(df: pd.DataFrame, schema: dict, train_clean: pd.DataFrame | None = Non
     df = df.copy()
 
     if is_train:
-        # rows may be dropped here, test is only for comparison (never copy test rows into train)
+        # hier dürfen Zeilen entfernt werden, test dient nur zum Vergleich (nie Testzeilen in train kopieren)
         print("\n-------------------------------------------------------------------")
         print("-------------------------- Train Finding --------------------------")
         print("-------------------------------------------------------------------")
         print ("Finding dataset errors started...\n")
         if "wrong datatypes" not in skip:
             wrong_datatypes = find_wrong_datatypes(df, schema)
-            # every following step compares numbers -> convert here already
+            # alle folgenden Schritte vergleichen Zahlen -> schon hier umwandeln
             df = repair_wrong_datatypes(df, wrong_datatypes)
         if "categorical values" not in skip:
             categorical_values = find_categorical_values(df, schema)
@@ -889,13 +908,13 @@ def clean(df: pd.DataFrame, schema: dict, train_clean: pd.DataFrame | None = Non
             missing_values = find_missing_values(df, schema)
         if "missing labels" not in skip:
             missing_labels = find_missing_labels(df, schema)
-        # wrong labels are found later (in the cleaning part): the model-based check needs
-        # data whose unit errors and missing values are already repaired
+        # falsche Labels werden erst später gesucht (im Reparaturteil): die modellbasierte Prüfung braucht
+        # Daten, deren Einheitenfehler und Fehlwerte schon repariert sind
         if "leakages" not in skip:
             leakages = find_leakages(df, schema)
         if "distributional differences" not in skip:
             distributional_differences = find_distributional_differences(df, test, schema)
-        # this function is a placeholder for any other error finding functions that may be needed in the future
+        # Platzhalter: hier können später Funktionen zum Finden weiterer Fehler ergänzt werden
         if "other" not in skip:
             other_errors = find_other_errors(df)
 
@@ -910,7 +929,7 @@ def clean(df: pd.DataFrame, schema: dict, train_clean: pd.DataFrame | None = Non
         if "missing values" not in skip:
             df = repair_missing_values(df, missing_values, schema)
         if "discordant values" not in skip:
-            # after the unit repair and after filling: a wrong unit is not a discordant value
+            # nach der Einheiten- und Fehlwertreparatur: eine falsche Einheit ist kein discordant value
             df = repair_discordant_values(df, find_discordant_values(df, schema))
         if "missing labels" not in skip:
             df = repair_missing_labels(df, missing_labels)
@@ -920,22 +939,22 @@ def clean(df: pd.DataFrame, schema: dict, train_clean: pd.DataFrame | None = Non
         if "leakages" not in skip:
             df = repair_leakages(df, leakages)
         if "distributional differences" not in skip:
-            # oversampling: adds copies of training rows, so the result has to be taken over into df
+            # Oversampling: fügt Kopien von Trainingszeilen hinzu, deshalb muss das Ergebnis in df übernommen werden
             df = repair_distributional_differences(df, distributional_differences, schema)
-        # this function is a placeholder for any other error finding functions that may be needed in the future
+        # Platzhalter: hier können später Funktionen zum Reparieren weiterer Fehler ergänzt werden
         if "other" not in skip:
             repaired_other_errors = repair_other_errors(other_errors)
     else:
-        # test has no target column -> no missing labels, no wrong labels
-        # test must keep ALL rows in the same order + row_id -> no duplicate removal, no oversampling
-        # use train_clean as reference (e.g. medians, which columns were removed)
+        # test hat keine Zielspalte -> keine fehlenden Labels, keine falschen Labels
+        # test muss ALLE Zeilen in gleicher Reihenfolge + row_id behalten -> keine Duplikate entfernen, kein Oversampling
+        # train_clean dient als Referenz (z. B. Mediane, welche Spalten entfernt wurden)
         print("\n------------------------------------------------------------------")
         print("-------------------------- Test Finding --------------------------")
         print("------------------------------------------------------------------")
         print ("Finding dataset errors started...\n")
         if "wrong datatypes" not in skip:
             wrong_datatypes = find_wrong_datatypes(df, schema)
-            # every following step compares numbers -> convert here already
+            # alle folgenden Schritte vergleichen Zahlen -> schon hier umwandeln
             df = repair_wrong_datatypes(df, wrong_datatypes)
         if "categorical values" not in skip:
             categorical_values = find_categorical_values(df, schema)
@@ -945,13 +964,13 @@ def clean(df: pd.DataFrame, schema: dict, train_clean: pd.DataFrame | None = Non
         if "missing values" not in skip:
             missing_values = find_missing_values(df, schema)
         if "leakages" not in skip:
-            # test takes over the decision of train: drop exactly the columns that train_clean no longer has
+            # test übernimmt die Entscheidung von train: genau die Spalten entfernen, die train_clean nicht mehr hat
             leakages = [column for column in df.columns if train_clean is not None and column not in train_clean.columns]
-            # clean(test, schema) may also be called without train_clean: then find the id-like columns of test
+            # clean(test, schema) kann auch ohne train_clean aufgerufen werden: dann die id-ähnlichen Spalten von test suchen
             for column in find_leakages(df, schema):
                 if column not in leakages:
                     leakages.append(column)
-        # this function is a placeholder for any other error finding functions that may be needed in the future
+        # Platzhalter: hier können später Funktionen zum Finden weiterer Fehler ergänzt werden
         if "other" not in skip:
             other_errors = find_other_errors(df)
 
@@ -961,21 +980,21 @@ def clean(df: pd.DataFrame, schema: dict, train_clean: pd.DataFrame | None = Non
         print ("Cleaning the dataset started...\n")
         if "unit errors" not in skip:
             df = repair_unit_errors(df, unit_errors)
-        # fill with values from train_clean, not from test itself
+        # mit Werten aus train_clean füllen, nicht aus test selbst
         if "missing values" not in skip:
             df = repair_missing_values(df, missing_values, schema, train_clean=train_clean)
         if "discordant values" not in skip:
-            # after the unit repair and after filling: a wrong unit is not a discordant value
+            # nach der Einheiten- und Fehlwertreparatur: eine falsche Einheit ist kein discordant value
             df = repair_discordant_values(df, find_discordant_values(df, schema))
         if "leakages" not in skip:
             df = repair_leakages(df, leakages)
-        # this function is a placeholder for any other error finding functions that may be needed in the future
+        # Platzhalter: hier können später Funktionen zum Reparieren weiterer Fehler ergänzt werden
         if "other" not in skip:
             repaired_other_errors = repair_other_errors(other_errors)
 
-    # add functions needed to repair errors in the dataset
+    # hier Funktionen ergänzen, die weitere Fehler im Datensatz reparieren
     print ("creating visualisation...")
-    # add functions needed to create visualisation of the dataset
-    # publish the visualisation in the artifacts folder
+    # hier Funktionen ergänzen, die den Datensatz visualisieren
+    # die Visualisierung im Ordner artifacts ablegen
     print ("cleaning the dataset finished...")
     return df

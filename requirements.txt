@@ -1,8 +1,8 @@
-# versions as used for the evaluation (docs/team_01/LIESMICH.md, Python 3.11)
+# Versionen wie bei der Bewertung (docs/team_01/LIESMICH.md, Python 3.11)
 numpy==2.2.*
 pandas==2.3.*
-# needed by dummy_main.py and docs/team_01/festes_modell.py (fixed model + validation split)
+# gebraucht von clean.py (Label-Check), dummy_main.py (Validierungssplit) und docs/team_01/festes_modell.py (festes Modell)
 scikit-learn==1.7.*
 lightgbm==4.7.*
-# needed by plots.py (all figures of the report)
+# gebraucht von plots.py (alle Abbildungen des Berichts)
 matplotlib==3.11.*

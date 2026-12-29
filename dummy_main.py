@@ -1,4 +1,4 @@
-# this is a dummy caller for our cleaner script
+# Beispielskript, das unsere clean.py aufruft
 import contextlib
 import io
 import json
@@ -19,57 +19,57 @@ DATA_DIR = Path(__file__).parent / "docs" / "team_01"
 RESULTS_DIR = Path(__file__).parent / "results"
 START_TIME = time.perf_counter()
 
-# the fixed model (do not change) lives in docs/team_01/festes_modell.py
+# das feste Modell (nicht ändern) liegt in docs/team_01/festes_modell.py
 sys.path.insert(0, str(DATA_DIR))
 from festes_modell import fit_predict, macro_f1
 
-# ---- settings ----
-# run the ablation (takes a few minutes, 5 LightGBM models per configuration)
+# ---- Einstellungen ----
+# Ablation ausführen (dauert einige Minuten, 5 LightGBM-Modelle pro Konfiguration)
 RUN_ABLATION = True
-# steps that are measured in the ablation, in this order (cumulative = step 1, 1+2, 1+2+3, ...)
-# only add steps that are really implemented, placeholders ("other") change nothing and only cost time
-# (all implemented steps of clean(), same order as get_skip_list(); "missing labels" changes nothing on our
-# train data, because it has no empty labels, but the step is implemented, so it is measured too)
-# careful: validation comes from train, so repairs of train-only leakage (e.g. Survey_ID carries label
-# information in train but not in test) look WORSE here although they help on the real test
+# Schritte, die in der Ablation gemessen werden, in dieser Reihenfolge (kumuliert = Schritt 1, 1+2, 1+2+3, ...)
+# nur wirklich umgesetzte Schritte eintragen, Platzhalter ("other") ändern nichts und kosten nur Zeit
+# (gleiche Reihenfolge wie get_skip_list(). "missing labels" ändert auf unserem Train nichts, wird aber mitgemessen.
+# "wrong datatypes", "categorical values" und "discordant values" fehlen hier, sie ändern auf unseren Daten nichts)
+# Achtung: die Validierung stammt aus train. Reparaturen von Leakage, die es nur in train gibt (z. B. verrät Survey_ID
+# das Label in train, aber nicht in test), sehen hier SCHLECHTER aus, obwohl sie auf dem echten Test helfen
 ABLATION_STEPS = ["unit errors", "missing values", "missing labels", "duplicates", "wrong labels",
                   "leakages", "distributional differences"]
-# 1 of VALIDATION_FOLDS parts of train is held back as validation (5 -> 20 %)
-# (test.csv has no labels, so we can not measure on it)
+# 1 von VALIDATION_FOLDS Teilen von train wird als Validierung zurückgehalten (5 -> 20 %)
+# (test.csv hat keine Labels, dort können wir nicht messen)
 VALIDATION_FOLDS = 5
-# every seed = another train/validation split (task: at least 3 seeds per configuration, report mean and spread)
-# the seeds are RANDOM_SEED, RANDOM_SEED + 1, ... (the fixed model has its own seeds and does not change)
+# jeder Seed = eine andere Aufteilung in Training/Validierung (Aufgabe: mindestens 3 Seeds, Mittelwert und Streuung)
+# die Seeds sind RANDOM_SEED, RANDOM_SEED + 1, ... (das feste Modell hat eigene Seeds und ändert sich nicht)
 NUMBER_OF_SEEDS = 3
 RANDOM_SEED = 42
 SEEDS = [RANDOM_SEED + offset for offset in range(NUMBER_OF_SEEDS)]
 
-# load schema
+# Schema laden
 with open(DATA_DIR / "schema.json", encoding="utf-8") as schema_file:
     schema = json.load(schema_file)
 
-# load real train/test data (train contains the target column, test does not)
+# echte Trainings-/Testdaten laden (train enthält die Zielspalte, test nicht)
 train = pd.read_csv(DATA_DIR / "train.csv")
 test = pd.read_csv(DATA_DIR / "test.csv")
 
-#list of skipable steps for ablation can be easily used
+# Liste der überspringbaren Schritte, praktisch für die Ablation
 skip_list = get_skip_list()
 
-# clean the training data, test is passed along for comparison only
+# Trainingsdaten bereinigen, test wird nur zum Vergleich übergeben
 train_clean = clean(train, schema, test=test)
-# clean the test data, using the cleaned training data as reference
+# Testdaten bereinigen, die bereinigten Trainingsdaten dienen als Referenz
 test_clean = clean(test, schema, train_clean=train_clean)
 
 #print(f"train: {train.shape} -> {train_clean.shape}")
 #print(f"test:  {test.shape} -> {test_clean.shape}")
 
-# ---- predictions.csv (submission) ----
-# fixed model trained on the FULL cleaned train, predictions for the cleaned test.csv
-# required: exactly the columns row_id,label and one row per test row in the same order
+# ---- predictions.csv (Abgabe) ----
+# festes Modell, trainiert auf dem GESAMTEN bereinigten Train, Vorhersagen für die bereinigte test.csv
+# Vorgabe: genau die Spalten row_id,label und eine Zeile pro Testzeile in gleicher Reihenfolge
 PREDICTIONS_FILE = Path(__file__).parent / "predictions.csv"
 
 predicted_labels = fit_predict(train_clean, test_clean, schema)
 predictions = pd.DataFrame({"row_id": test_clean[schema["id"]].values, "label": predicted_labels})
-# clean() must not drop or reorder test rows, otherwise the submission is invalid
+# clean() darf keine Testzeilen entfernen oder umsortieren, sonst ist die Abgabe ungültig
 assert len(predictions) == len(test), "predictions.csv: number of rows differs from test.csv"
 assert (predictions["row_id"].values == test[schema["id"]].values).all(), "predictions.csv: row_id order differs from test.csv"
 predictions.to_csv(PREDICTIONS_FILE, index=False)
@@ -77,11 +77,11 @@ print(f"predictions written: {PREDICTIONS_FILE.name} ({len(predictions)} rows)")
 print(predictions["label"].value_counts().sort_index().to_string())
 
 
-# ---- ablation ----
+# ---- Ablation ----
 def evaluate(train_part, validation_features, validation_labels, active_steps):
-    """Clean with only active_steps switched on and return macro F1 on the validation part."""
+    """Bereinigt nur mit den Schritten aus active_steps und gibt den Macro-F1 auf dem Validierungsteil zurück."""
     skip = [step for step in skip_list if step not in active_steps]
-    # clean() prints a lot, hide it here so the table stays readable
+    # clean() gibt viel aus, hier unterdrücken, damit die Tabelle lesbar bleibt
     with contextlib.redirect_stdout(io.StringIO()):
         train_part_clean = clean(train_part, schema, test=validation_features, skip=skip)
         validation_clean = clean(validation_features, schema, train_clean=train_part_clean, skip=skip)
@@ -90,16 +90,16 @@ def evaluate(train_part, validation_features, validation_labels, active_steps):
 
 
 def split_train_validation(seed=RANDOM_SEED):
-    """Split train into a training part and a validation part (the seed decides which rows land where).
+    """Teilt train in einen Trainings- und einen Validierungsteil auf (der Seed bestimmt, welche Zeile wohin kommt).
 
-    stratified: every class is in both parts.
-    grouped: all copies of a duplicate group land in the SAME part. otherwise the model
-    has already seen a copy of a validation row, the baseline looks too good and
-    removing duplicates looks like it makes things worse.
+    stratifiziert: jede Klasse ist in beiden Teilen.
+    gruppiert: alle Kopien einer Duplikatgruppe landen im SELBEN Teil. Sonst hätte das Modell
+    schon eine Kopie der Validierungszeile gesehen, die Baseline sähe zu gut aus und das
+    Entfernen von Duplikaten sähe schädlich aus.
     """
     with contextlib.redirect_stdout(io.StringIO()):
         duplicate_groups = errors_find.find_duplicates(train, schema)
-    # every row is its own group, rows of a duplicate group share the index of their original
+    # jede Zeile ist ihre eigene Gruppe, Zeilen einer Duplikatgruppe teilen sich den Index ihres Originals
     group_of_row = pd.Series(train.index, index=train.index)
     for group in duplicate_groups:
         group_of_row.loc[group] = group[0]
@@ -110,10 +110,10 @@ def split_train_validation(seed=RANDOM_SEED):
 
 
 def run_ablation():
-    """Measures every configuration with every seed, prints mean + standard deviation and saves two CSVs."""
+    """Misst jede Konfiguration mit jedem Seed, gibt Mittelwert + Standardabweichung aus und speichert zwei CSVs."""
     target = schema["target"]
 
-    # configurations: nothing, each step alone, cumulative
+    # Konfigurationen: nichts, jeder Schritt einzeln, kumuliert
     configurations = [("baseline (no repair)", [])]
     configurations += [("only " + step, [step]) for step in ABLATION_STEPS]
     configurations += [("cumulative up to " + step, ABLATION_STEPS[:position + 1])
@@ -123,10 +123,10 @@ def run_ablation():
     print(f"{len(configurations)} configurations x {len(SEEDS)} seeds {SEEDS}\n")
     results = []
     for seed in SEEDS:
-        # a new split per seed; duplicate groups stay together (see split_train_validation)
+        # pro Seed eine neue Aufteilung; Duplikatgruppen bleiben zusammen (siehe split_train_validation)
         train_part, validation_part = split_train_validation(seed)
-        # validation part is treated like test: features without labels go through clean(),
-        # the labels are only used for the score
+        # der Validierungsteil wird wie test behandelt: Features ohne Labels gehen durch clean(),
+        # die Labels werden nur für den Score benutzt
         validation_labels = validation_part[target]
         validation_features = validation_part.drop(columns=[target])
         print(f"seed {seed}: train part {len(train_part)} rows, validation part {len(validation_part)} rows")
@@ -137,14 +137,14 @@ def run_ablation():
                 train_part, validation_features, validation_labels, active_steps)
             if baseline_score is None:
                 baseline_score = score
-            # the delta is computed per seed (same split), so it measures the effect of the repair, not of the split
+            # die Differenz wird pro Seed berechnet (gleiche Aufteilung) und misst so die Reparatur, nicht die Aufteilung
             results.append({"seed": seed, "configuration": name, "macro_f1": score,
                             "delta_to_baseline": score - baseline_score,
                             "train_rows": number_of_rows, "train_columns": number_of_columns})
             print(f"  done: {name}")
 
-    # one row per (configuration, seed) -> mean and standard deviation over the seeds
-    # (std = sample standard deviation, ddof=1; with only 1 seed it is empty)
+    # eine Zeile pro (Konfiguration, Seed) -> Mittelwert und Standardabweichung über die Seeds
+    # (std = Standardabweichung der Stichprobe, ddof=1; bei nur 1 Seed leer)
     per_seed = pd.DataFrame(results)
     grouped = per_seed.groupby("configuration", sort=False)
     summary = grouped.agg(macro_f1_mean=("macro_f1", "mean"), macro_f1_std=("macro_f1", "std"),
@@ -166,8 +166,8 @@ def run_ablation():
     print(f"\nCSV written: {RESULTS_DIR / 'ablation_summary.csv'} and ablation_per_seed.csv")
 
 
-# ---- score with all steps ----
-# test.csv has no labels -> hold back a part of train as validation and use its labels
+# ---- Score mit allen Schritten ----
+# test.csv hat keine Labels -> einen Teil von train als Validierung zurückhalten und dessen Labels benutzen
 train_part, validation_part = split_train_validation()
 validation_labels = validation_part[schema["target"]]
 validation_features = validation_part.drop(columns=[schema["target"]])

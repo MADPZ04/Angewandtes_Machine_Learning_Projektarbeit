@@ -11,7 +11,7 @@ python tests/test_clean.py
 ```
 
 `tests/test_clean.py` prüft die Funktionen mit kleinen, erzeugten Datensätzen und einmal
-auf den echten Projektdaten: `16 tests passed`.
+auf den echten Projektdaten: `19 tests passed`.
 
 ## Issue 5: `find_missing_values`
 
@@ -102,6 +102,7 @@ dataset_clean = repair_discordant_values(dataset, discordant_values)
 
 Der Schritt läuft nach `unit errors` und `missing values`: eine falsche Einheit ist kein
 discordant value, und häufig vorkommende Extremwerte (Platzhalter) sind Einzelfällen nicht ähnlich.
+Liegt mehr als 1 % einer Spalte so weit außerhalb, gilt das als eigene Gruppe und bleibt unverändert.
 
 ## Issue 21: `find_categorical_values` / `repair_categorical_values`
 
@@ -121,7 +122,9 @@ dataset_clean = repair_categorical_values(dataset, categorical_values)
 ```
 
 Im Test kommen die Kategorien aus den One-Hot-Spalten von `train_clean`; eine Kategorie, die es in
-train nicht gab, wird zu 0 in allen Spalten.
+train nicht gab, wird zu 0 in allen Spalten. Fehlen im Test Kategorien, werden die Spalten trotzdem
+angelegt. Textspalten mit nur einem Wert oder freiem Text werden entfernt, sodass train und test immer
+dieselben numerischen Spalten haben.
 
 ## Issue 22: `repair_scaling`
 
