@@ -65,15 +65,19 @@ test_clean = clean(test, schema, train_clean=train_clean)
 # ---- predictions.csv (Abgabe) ----
 # festes Modell, trainiert auf dem GESAMTEN bereinigten Train, Vorhersagen für die bereinigte test.csv
 # Vorgabe: genau die Spalten row_id,label und eine Zeile pro Testzeile in gleicher Reihenfolge
-PREDICTIONS_FILE = Path(__file__).parent / "predictions.csv"
+# thematisch gehört die Datei zu den Ergebnissen, also nach results/. Laut docs/team_01/LIESMICH.md (Abschnitt
+# "Die Abgabe") muss sie aber im Wurzelverzeichnis liegen, deshalb wird sie an beide Orte geschrieben
+PREDICTIONS_FILES = [RESULTS_DIR / "predictions.csv", Path(__file__).parent / "predictions.csv"]
 
 predicted_labels = fit_predict(train_clean, test_clean, schema)
 predictions = pd.DataFrame({"row_id": test_clean[schema["id"]].values, "label": predicted_labels})
 # clean() darf keine Testzeilen entfernen oder umsortieren, sonst ist die Abgabe ungültig
 assert len(predictions) == len(test), "predictions.csv: number of rows differs from test.csv"
 assert (predictions["row_id"].values == test[schema["id"]].values).all(), "predictions.csv: row_id order differs from test.csv"
-predictions.to_csv(PREDICTIONS_FILE, index=False)
-print(f"predictions written: {PREDICTIONS_FILE.name} ({len(predictions)} rows)")
+RESULTS_DIR.mkdir(exist_ok=True)
+for predictions_file in PREDICTIONS_FILES:
+    predictions.to_csv(predictions_file, index=False)
+    print(f"predictions written: {predictions_file.relative_to(Path(__file__).parent).as_posix()} ({len(predictions)} rows)")
 print(predictions["label"].value_counts().sort_index().to_string())
 
 

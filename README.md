@@ -27,10 +27,10 @@ The decission to arrange files in present structure is due to different reasons:
 | `clean.py` | the deliverable: `clean(df, schema, train_clean=None, test=None, skip=None)`, one step per kind of data error |
 | `dummy_main.py` | runs the whole pipeline end to end and writes `predictions.csv` |
 | `evaluation.py` | validation of the error detection: injects known errors, prints precision / recall / F1 per error type |
-| `predictions.csv` | submission: `row_id,label` for every row of `test.csv`, same order |
+| `predictions.csv` | submission: `row_id,label` for every row of `test.csv`, same order (has to be in the root folder, see `docs/team_01/LIESMICH.md`) |
 | `plots.py` | creates all figures of the report |
 | `tests/test_clean.py` | tests for the cleaning functions (plain script, no pytest needed) |
-| `results/` | CSV output of `evaluation.py` (`evaluation_*.csv`) and of the ablation in `dummy_main.py` (`ablation_*.csv`) |
+| `results/` | CSV output of `evaluation.py` (`evaluation_*.csv`) and of the ablation in `dummy_main.py` (`ablation_*.csv`), copy of `predictions.csv` |
 | `results/figures/` | figures as PNG, output of `plots.py` |
 | `docs/team_01/` | `train.csv`, `test.csv`, `schema.json`, `festes_modell.py` (fixed model - do not change), `Testreport.md` |
 | `docs/basic_dataset/` | original CoverType data, only for `evaluation.py` and for analysis - never read it from `clean.py` |
@@ -72,7 +72,8 @@ The script does, in this order:
 2. clean train: `clean(train, schema, test=test)` - test is handed in for comparison only,
 3. clean test with the cleaned train as reference: `clean(test, schema, train_clean=train_clean)`,
 4. train the fixed model from `docs/team_01/festes_modell.py` on the cleaned train and write
-   `predictions.csv` (columns `row_id,label`, one row per test row, same order - two asserts check this),
+   `predictions.csv` (columns `row_id,label`, one row per test row, same order - two asserts check this)
+   to the root folder and, with the same content, to `results/`,
 5. hold back 20 % of train (`VALIDATION_FOLDS = 5`) and print the macro F1 of the cleaned pipeline,
 6. with `RUN_ABLATION = True` additionally run the ablation: every step alone and cumulatively, each with
    3 seeds (3 different train/validation splits). Prints mean +/- standard deviation of `macro_f1` and
@@ -85,6 +86,7 @@ Runtime: cleaning train + test takes a few seconds. The ablation runs 15 configu
 Output of a run in short:
 
 ```
+predictions written: results/predictions.csv (20000 rows)
 predictions written: predictions.csv (20000 rows)
 Score (macro F1 on validation part): -> 0.6042
 ```
