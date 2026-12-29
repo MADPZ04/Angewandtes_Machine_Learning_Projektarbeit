@@ -1,89 +1,88 @@
-As requested in this file we will add the project documentation and results:
+# Projektarbeit AML – Thema 1: Data-Centric ML
+
+Reinigungs-Pipeline für einen absichtlich beschädigten Covertype-Datensatz: `clean.py` findet und repariert
+Datenfehler automatisch, das Modell ist fest vorgegeben. Die ausführliche Beschreibung mit allen Ergebnissen steht in
+[docs/Projektdokumentation.md](docs/Projektdokumentation.md).
 
 
-# General rules:
+# Allgemeine Regeln
 
-Do not push directly on main.\
-Create merge requests. The architect will review and will accept or add comments.
-SW-Architect will revert commits on main asap.
-Exception SW-Architects.
-
-
-# Code conventions:
-
-The coding guidelines (naming, private functions, docstrings) are in [docs/CodingGuidelines.md](docs/CodingGuidelines.md).
+Nicht direkt auf `main` pushen.\
+Pull Requests erstellen. Der SW-Architekt prüft sie und nimmt sie an oder kommentiert sie.\
+Der SW-Architekt macht Commits, die direkt auf `main` landen, so schnell wie möglich rückgängig.\
+Ausnahme: der SW-Architekt selbst.
 
 
-# Explanation file structur decissions
-The decission to arrange files in present structure is due to different reasons:
-- reduce possible merge-conflicts for all developpers in this team
-- this way we are capsulating each main task of this python package
+# Code-Konventionen
+
+Die Coding Guidelines (Benennung, private Funktionen, Docstrings) stehen in [docs/CodingGuidelines.md](docs/CodingGuidelines.md).
 
 
-# Repository structure
+# Projektstruktur
 
-| File / folder | What it is |
+| Datei / Ordner | Inhalt |
 |---|---|
-| `clean.py` | the deliverable: `clean(df, schema, train_clean=None, test=None, skip=None)`, one step per kind of data error |
-| `dummy_main.py` | runs the whole pipeline end to end and writes `predictions.csv` |
-| `evaluation.py` | validation of the error detection: injects known errors, prints precision / recall / F1 per error type |
-| `predictions.csv` | submission: `row_id,label` for every row of `test.csv`, same order (has to be in the root folder, see `docs/team_01/LIESMICH.md`) |
-| `plots.py` | creates all figures of the report |
-| `tests/test_clean.py` | tests for the cleaning functions (plain script, no pytest needed) |
-| `results/` | CSV output of `evaluation.py` (`evaluation_*.csv`) and of the ablation in `dummy_main.py` (`ablation_*.csv`), copy of `predictions.csv` |
-| `results/figures/` | figures as PNG, output of `plots.py` |
-| `docs/team_01/` | `train.csv`, `test.csv`, `schema.json`, `festes_modell.py` (fixed model - do not change), `Testreport.md` |
-| `docs/basic_dataset/` | original CoverType data, only for `evaluation.py` and for analysis - never read it from `clean.py` |
+| `clean.py` | die Abgabe: `clean(df, schema, train_clean=None, test=None, skip=None)`, ein Schritt pro Fehlerart |
+| `dummy_main.py` | führt die ganze Pipeline aus, schreibt `predictions.csv` und misst die Ablation |
+| `evaluation.py` | prüft die Fehlererkennung: baut bekannte Fehler ein und misst Precision / Recall / F1 pro Fehlerart |
+| `plots.py` | erzeugt alle Abbildungen des Berichts |
+| `predictions.csv` | Abgabe: `row_id,label` für jede Zeile von `test.csv` in gleicher Reihenfolge (muss im Wurzelverzeichnis liegen, siehe `docs/team_01/LIESMICH.md`) |
+| `tests/test_clean.py` | Tests der Funktionen aus `clean.py` (normales Skript, kein pytest nötig) |
+| `results/` | CSV-Dateien aus `evaluation.py` (`evaluation_*.csv`) und aus der Ablation in `dummy_main.py` (`ablation_*.csv`), Kopie von `predictions.csv` |
+| `results/figures/` | Abbildungen als PNG, erzeugt von `plots.py` |
+| `docs/Projektdokumentation.md` | Projektbericht |
+| `docs/team_01/` | `train.csv`, `test.csv`, `schema.json`, `festes_modell.py` (festes Modell, nicht ändern), `Testreport.md` |
+| `docs/basic_dataset/` | Original-Covertype-Daten, nur für `evaluation.py` und Analysen, nie in `clean.py` einlesen |
 
 
-# For User of this python package
+# Anleitung
 
-## 1. Requirements
+## 1. Voraussetzungen
 
-Python 3.11 (the versions we are graded with; `clean.py` needs at least 3.10 because of the type annotations).
+Python 3.11 (damit wird bewertet; `clean.py` braucht wegen der Typannotationen mindestens 3.10).
 
 ```bash
 pip install -r requirements.txt
 ```
 
-On macOS LightGBM needs OpenMP. If `import lightgbm` fails with a `libomp` error:
+Unter macOS braucht LightGBM OpenMP. Falls `import lightgbm` mit einem `libomp`-Fehler abbricht:
 
 ```bash
 brew install libomp
 ```
 
-## 2. Input data
+## 2. Eingabedaten
 
-`dummy_main.py`, `evaluation.py` and `plots.py` expect the data in `docs/team_01/`:
+`dummy_main.py`, `evaluation.py` und `plots.py` erwarten die Daten in `docs/team_01/`:
 
-- `train.csv` - features plus the label `Cover_Type` and `row_id`
-- `test.csv` - features without label, with `row_id`
-- `schema.json` - target column, id column and the type of every column (`numeric` / `binary`)
+- `train.csv`: Features, Label `Cover_Type` und `row_id`
+- `test.csv`: Features ohne Label, mit `row_id`
+- `schema.json`: Zielspalte, ID-Spalte und Typ jeder Spalte (`numeric` / `binary`)
 
-## 3. Run the pipeline (`dummy_main.py`)
+## 3. Pipeline ausführen (`dummy_main.py`)
 
 ```bash
 python dummy_main.py
 ```
 
-The script does, in this order:
+Das Skript macht der Reihe nach:
 
-1. read `docs/team_01/train.csv`, `test.csv` and `schema.json`,
-2. clean train: `clean(train, schema, test=test)` - test is handed in for comparison only,
-3. clean test with the cleaned train as reference: `clean(test, schema, train_clean=train_clean)`,
-4. train the fixed model from `docs/team_01/festes_modell.py` on the cleaned train and write
-   `predictions.csv` (columns `row_id,label`, one row per test row, same order - two asserts check this)
-   to the root folder and, with the same content, to `results/`,
-5. hold back 20 % of train (`VALIDATION_FOLDS = 5`) and print the macro F1 of the cleaned pipeline,
-6. with `RUN_ABLATION = True` additionally run the ablation: every step alone and cumulatively, each with
-   3 seeds (3 different train/validation splits). Prints mean +/- standard deviation of `macro_f1` and
-   `delta_to_baseline` and writes `results/ablation_summary.csv` and `results/ablation_per_seed.csv`.
+1. `train.csv`, `test.csv` und `schema.json` aus `docs/team_01/` laden,
+2. Train bereinigen: `clean(train, schema, test=test)`, test dient nur zum Vergleich,
+3. Test mit dem bereinigten Train als Referenz bereinigen: `clean(test, schema, train_clean=train_clean)`,
+4. das feste Modell aus `docs/team_01/festes_modell.py` auf dem bereinigten Train trainieren und `predictions.csv`
+   schreiben (Spalten `row_id,label`, eine Zeile pro Testzeile in gleicher Reihenfolge, wird geprüft), ins
+   Wurzelverzeichnis und mit gleichem Inhalt nach `results/`,
+5. 20 % von Train zurückhalten (`VALIDATION_FOLDS = 5`) und den Macro-F1 der ganzen Pipeline ausgeben,
+6. mit `RUN_ABLATION = True` die Ablation messen: jeder Schritt einzeln und kumuliert, jeweils mit 3 Seeds
+   (3 verschiedene Aufteilungen). Ausgabe von Mittelwert +/- Standardabweichung für `macro_f1` und
+   `delta_to_baseline`, dazu `results/ablation_summary.csv` und `results/ablation_per_seed.csv`.
 
-Runtime: cleaning train + test takes a few seconds. The ablation runs 15 configurations with
-3 seeds and 5 LightGBM models each, so it takes several minutes. Set `RUN_ABLATION = False` (top of
-`dummy_main.py`) if you only need `predictions.csv` and the score line.
+Laufzeit: Das Bereinigen von Train und Test dauert wenige Sekunden. Die Ablation misst 15 Konfigurationen mit 3 Seeds
+und je 5 LightGBM-Modellen und dauert deshalb mehrere Minuten. Wer nur `predictions.csv` und den Score braucht, setzt
+oben in `dummy_main.py` `RUN_ABLATION = False`.
 
-Output of a run in short:
+Ausgabe in Kurzform:
 
 ```
 predictions written: results/predictions.csv (20000 rows)
@@ -91,7 +90,7 @@ predictions written: predictions.csv (20000 rows)
 Score (macro F1 on validation part): -> 0.6042
 ```
 
-## 4. Use `clean()` in your own code
+## 4. `clean()` im eigenen Code verwenden
 
 ```python
 import json
@@ -103,13 +102,13 @@ with open("docs/team_01/schema.json", encoding="utf-8") as schema_file:
 train = pd.read_csv("docs/team_01/train.csv")
 test = pd.read_csv("docs/team_01/test.csv")
 
-# train: test is handed in for comparison only
+# train: test wird nur zum Vergleich übergeben
 train_clean = clean(train, schema, test=test)
 
-# test: takes the cleaned train as reference (medians, removed columns)
+# test: der bereinigte Train dient als Referenz (Mediane, entfernte Spalten)
 test_clean = clean(test, schema, train_clean=train_clean)
 
-# optional: switch off single steps, get_skip_list() returns all step names
+# optional: einzelne Schritte abschalten, get_skip_list() gibt alle Namen zurück
 print(get_skip_list())
 train_without_duplicates_step = clean(train, schema, test=test, skip=["duplicates"])
 ```
@@ -120,33 +119,32 @@ train_without_duplicates_step = clean(train, schema, test=test, skip=["duplicate
 python tests/test_clean.py
 ```
 
-No extra packages needed. The script prints `passed: <name>` per test and ends with
-`<n> tests passed`. The values from the run on the real data are in
-[docs/team_01/Testreport.md](docs/team_01/Testreport.md).
+Zusätzliche Pakete sind nicht nötig. Das Skript gibt pro Test `passed: <Name>` aus und endet mit `<n> tests passed`. Die
+Werte aus dem Lauf auf den echten Daten stehen im [Testreport](docs/team_01/Testreport.md).
 
-## 6. Evaluation of the error detection
+## 6. Fehlererkennung prüfen (`evaluation.py`)
 
 ```bash
 python evaluation.py
 ```
 
-Builds known errors into two clean bases (the cleaned `train.csv` and the original CoverType data
-from `docs/basic_dataset/covtype.data.gz`), runs the `find_*` functions of `clean.py` on them and
-prints precision, recall and F1 per error type over 3 seeds. Writes
-`results/evaluation_per_seed.csv` and `results/evaluation_summary.csv`.
+Baut bekannte Fehler in zwei saubere Datensätze ein (die bereinigte `train.csv` und die Original-Covertype-Daten aus
+`docs/basic_dataset/covtype.data.gz`), lässt die `find_*`-Funktionen aus `clean.py` darauf laufen und gibt Precision,
+Recall und F1 pro Fehlerart über 3 Seeds aus. Schreibt `results/evaluation_per_seed.csv` und
+`results/evaluation_summary.csv`.
 
-## 7. Figures
+## 7. Abbildungen (`plots.py`)
 
 ```bash
 python plots.py
 ```
 
-Writes all figures to `results/figures/`: class distribution, unit errors before / after, train / test
-distribution, precision / recall of the error detection, ablation and confusion matrix. It reads the CSV files
-in `results/`, so run `dummy_main.py` and `evaluation.py` first if `clean.py` has changed.
+Schreibt alle Abbildungen nach `results/figures/`: Klassenverteilung, Einheitenfehler vorher / nachher, Verteilung in
+Train und Test, Precision / Recall der Fehlererkennung, Ablation und Confusion Matrix. Das Skript liest die CSV-Dateien
+in `results/`. Nach Änderungen an `clean.py` deshalb zuerst `dummy_main.py` und `evaluation.py` ausführen.
 
-## Notes
+## Hinweise
 
-- Do not edit `predictions.csv` or `docs/team_01/festes_modell.py` by hand.
-- `clean.py` must not hard-code column names, row ids or thresholds from our dataset: the graded
-  variant has the same kinds of errors but other error rates and possibly another base dataset.
+- `predictions.csv` und `docs/team_01/festes_modell.py` nicht von Hand ändern.
+- `clean.py` darf keine festen Spaltennamen, Zeilen-IDs oder Schwellwerte aus unserem Datensatz enthalten: Die geheime
+  Bewertungsvariante hat dieselben Fehlerarten, aber andere Fehlerraten und eventuell einen anderen Basisdatensatz.
