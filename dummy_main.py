@@ -3,6 +3,7 @@ import contextlib
 import io
 import json
 import sys
+import time
 from pathlib import Path
 
 import pandas as pd
@@ -15,6 +16,8 @@ import clean as errors_find
 from clean import clean, get_skip_list
 
 DATA_DIR = Path(__file__).parent / "docs" / "team_01"
+RESULTS_DIR = Path(__file__).parent / "results"
+START_TIME = time.perf_counter()
 
 # the fixed model (do not change) lives in docs/team_01/festes_modell.py
 sys.path.insert(0, str(DATA_DIR))
@@ -24,14 +27,21 @@ from festes_modell import fit_predict, macro_f1
 # run the ablation (takes a few minutes, 5 LightGBM models per configuration)
 RUN_ABLATION = True
 # steps that are measured in the ablation, in this order (cumulative = step 1, 1+2, 1+2+3, ...)
-# only add steps that are really implemented, placeholders change nothing and only cost time
+# only add steps that are really implemented, placeholders ("other") change nothing and only cost time
+# (all implemented steps of clean(), same order as get_skip_list(); "missing labels" changes nothing on our
+# train data, because it has no empty labels, but the step is implemented, so it is measured too)
 # careful: validation comes from train, so repairs of train-only leakage (e.g. Survey_ID carries label
 # information in train but not in test) look WORSE here although they help on the real test
-ABLATION_STEPS = ["unit errors", "missing values", "duplicates", "wrong labels", "leakages", "distributional differences"]
+ABLATION_STEPS = ["unit errors", "missing values", "missing labels", "duplicates", "wrong labels",
+                  "leakages", "distributional differences"]
 # 1 of VALIDATION_FOLDS parts of train is held back as validation (5 -> 20 %)
 # (test.csv has no labels, so we can not measure on it)
 VALIDATION_FOLDS = 5
+# every seed = another train/validation split (task: at least 3 seeds per configuration, report mean and spread)
+# the seeds are RANDOM_SEED, RANDOM_SEED + 1, ... (the fixed model has its own seeds and does not change)
+NUMBER_OF_SEEDS = 3
 RANDOM_SEED = 42
+SEEDS = [RANDOM_SEED + offset for offset in range(NUMBER_OF_SEEDS)]
 
 # load schema
 with open(DATA_DIR / "schema.json", encoding="utf-8") as schema_file:
@@ -79,8 +89,8 @@ def evaluate(train_part, validation_features, validation_labels, active_steps):
     return score, len(train_part_clean), train_part_clean.shape[1]
 
 
-def split_train_validation():
-    """Split train into a training part and a validation part.
+def split_train_validation(seed=RANDOM_SEED):
+    """Split train into a training part and a validation part (the seed decides which rows land where).
 
     stratified: every class is in both parts.
     grouped: all copies of a duplicate group land in the SAME part. otherwise the model
@@ -94,18 +104,14 @@ def split_train_validation():
     for group in duplicate_groups:
         group_of_row.loc[group] = group[0]
 
-    splitter = StratifiedGroupKFold(n_splits=VALIDATION_FOLDS, shuffle=True, random_state=RANDOM_SEED)
+    splitter = StratifiedGroupKFold(n_splits=VALIDATION_FOLDS, shuffle=True, random_state=seed)
     train_positions, validation_positions = next(splitter.split(train, train[schema["target"]], groups=group_of_row))
     return train.iloc[train_positions], train.iloc[validation_positions]
 
 
 def run_ablation():
+    """Measures every configuration with every seed, prints mean + standard deviation and saves two CSVs."""
     target = schema["target"]
-    train_part, validation_part = split_train_validation()
-    # validation part is treated like test: features without labels go through clean(),
-    # the labels are only used for the score
-    validation_labels = validation_part[target]
-    validation_features = validation_part.drop(columns=[target])
 
     # configurations: nothing, each step alone, cumulative
     configurations = [("baseline (no repair)", [])]
@@ -114,23 +120,50 @@ def run_ablation():
                        for position, step in enumerate(ABLATION_STEPS)]
 
     print("\n-------------------------- Ablation --------------------------")
-    print(f"train part: {len(train_part)} rows, validation part: {len(validation_part)} rows\n")
+    print(f"{len(configurations)} configurations x {len(SEEDS)} seeds {SEEDS}\n")
     results = []
-    baseline_score = None
-    for name, active_steps in configurations:
-        score, number_of_rows, number_of_columns = evaluate(
-            train_part, validation_features, validation_labels, active_steps)
-        if baseline_score is None:
-            baseline_score = score
-        results.append({"configuration": name,
-                        "macro_f1": round(score, 4),
-                        "delta_to_baseline": round(score - baseline_score, 4),
-                        "train_rows": number_of_rows,
-                        "train_columns": number_of_columns})
-        print(f"done: {name}")
+    for seed in SEEDS:
+        # a new split per seed; duplicate groups stay together (see split_train_validation)
+        train_part, validation_part = split_train_validation(seed)
+        # validation part is treated like test: features without labels go through clean(),
+        # the labels are only used for the score
+        validation_labels = validation_part[target]
+        validation_features = validation_part.drop(columns=[target])
+        print(f"seed {seed}: train part {len(train_part)} rows, validation part {len(validation_part)} rows")
 
-    print()
-    print(pd.DataFrame(results).to_string(index=False))
+        baseline_score = None
+        for name, active_steps in configurations:
+            score, number_of_rows, number_of_columns = evaluate(
+                train_part, validation_features, validation_labels, active_steps)
+            if baseline_score is None:
+                baseline_score = score
+            # the delta is computed per seed (same split), so it measures the effect of the repair, not of the split
+            results.append({"seed": seed, "configuration": name, "macro_f1": score,
+                            "delta_to_baseline": score - baseline_score,
+                            "train_rows": number_of_rows, "train_columns": number_of_columns})
+            print(f"  done: {name}")
+
+    # one row per (configuration, seed) -> mean and standard deviation over the seeds
+    # (std = sample standard deviation, ddof=1; with only 1 seed it is empty)
+    per_seed = pd.DataFrame(results)
+    grouped = per_seed.groupby("configuration", sort=False)
+    summary = grouped.agg(macro_f1_mean=("macro_f1", "mean"), macro_f1_std=("macro_f1", "std"),
+                          delta_mean=("delta_to_baseline", "mean"), delta_std=("delta_to_baseline", "std"),
+                          train_rows=("train_rows", "mean"), train_columns=("train_columns", "mean")).reset_index()
+
+    RESULTS_DIR.mkdir(exist_ok=True)
+    summary.to_csv(RESULTS_DIR / "ablation_summary.csv", index=False)
+    per_seed.to_csv(RESULTS_DIR / "ablation_per_seed.csv", index=False)
+
+    print(f"\nMacro F1 on the validation part, mean +/- std over {len(SEEDS)} seeds\n")
+    table = pd.DataFrame({
+        "configuration": summary["configuration"],
+        "macro_f1": [f"{mean:.4f} +/- {std:.4f}" for mean, std in zip(summary["macro_f1_mean"], summary["macro_f1_std"])],
+        "delta_to_baseline": [f"{mean:+.4f} +/- {std:.4f}" for mean, std in zip(summary["delta_mean"], summary["delta_std"])],
+        "train_rows (mean)": summary["train_rows"].round(0).astype(int),
+        "train_columns": summary["train_columns"].round(0).astype(int)})
+    print(table.to_string(index=False))
+    print(f"\nCSV written: {RESULTS_DIR / 'ablation_summary.csv'} and ablation_per_seed.csv")
 
 
 # ---- score with all steps ----
@@ -147,3 +180,5 @@ print(f"Score (macro F1 on validation part): -> {score:.4f}")
 
 if RUN_ABLATION:
     run_ablation()
+
+print(f"\nTotal runtime: {time.perf_counter() - START_TIME:.1f} s")

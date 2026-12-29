@@ -4,3 +4,5 @@ pandas==2.3.*
 # needed by dummy_main.py and docs/team_01/festes_modell.py (fixed model + validation split)
 scikit-learn==1.7.*
 lightgbm==4.7.*
+# needed by plots.py (all figures of the report)
+matplotlib==3.11.*
