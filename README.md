@@ -28,8 +28,10 @@ The decission to arrange files in present structure is due to different reasons:
 | `dummy_main.py` | runs the whole pipeline end to end and writes `predictions.csv` |
 | `evaluation.py` | validation of the error detection: injects known errors, prints precision / recall / F1 per error type |
 | `predictions.csv` | submission: `row_id,label` for every row of `test.csv`, same order |
+| `plots.py` | creates all figures of the report |
 | `tests/test_clean.py` | tests for the cleaning functions (plain script, no pytest needed) |
-| `results/` | CSV output of `evaluation.py` |
+| `results/` | CSV output of `evaluation.py` (`evaluation_*.csv`) and of the ablation in `dummy_main.py` (`ablation_*.csv`) |
+| `results/figures/` | figures as PNG, output of `plots.py` |
 | `docs/team_01/` | `train.csv`, `test.csv`, `schema.json`, `festes_modell.py` (fixed model - do not change), `Testreport.md` |
 | `docs/basic_dataset/` | original CoverType data, only for `evaluation.py` and for analysis - never read it from `clean.py` |
 
@@ -52,7 +54,7 @@ brew install libomp
 
 ## 2. Input data
 
-`dummy_main.py` and `evaluation.py` expect the data in `docs/team_01/`:
+`dummy_main.py`, `evaluation.py` and `plots.py` expect the data in `docs/team_01/`:
 
 - `train.csv` - features plus the label `Cover_Type` and `row_id`
 - `test.csv` - features without label, with `row_id`
@@ -72,11 +74,12 @@ The script does, in this order:
 4. train the fixed model from `docs/team_01/festes_modell.py` on the cleaned train and write
    `predictions.csv` (columns `row_id,label`, one row per test row, same order - two asserts check this),
 5. hold back 20 % of train (`VALIDATION_FOLDS = 5`) and print the macro F1 of the cleaned pipeline,
-6. with `RUN_ABLATION = True` additionally print a table with every step alone and cumulatively:
-   `macro_f1`, `delta_to_baseline`, rows and columns.
+6. with `RUN_ABLATION = True` additionally run the ablation: every step alone and cumulatively, each with
+   3 seeds (3 different train/validation splits). Prints mean +/- standard deviation of `macro_f1` and
+   `delta_to_baseline` and writes `results/ablation_summary.csv` and `results/ablation_per_seed.csv`.
 
-Runtime: cleaning train + test takes a few seconds. The ablation trains 13 configurations with 5
-LightGBM models each, so it takes a few minutes. Set `RUN_ABLATION = False` (top of
+Runtime: cleaning train + test takes a few seconds. The ablation runs 15 configurations with
+3 seeds and 5 LightGBM models each, so it takes several minutes. Set `RUN_ABLATION = False` (top of
 `dummy_main.py`) if you only need `predictions.csv` and the score line.
 
 Output of a run in short:
@@ -86,8 +89,30 @@ predictions written: predictions.csv (20000 rows)
 Score (macro F1 on validation part): -> 0.6042
 ```
 
+## 4. Use `clean()` in your own code
 
-## 4. Tests
+```python
+import json
+import pandas as pd
+from clean import clean, get_skip_list
+
+with open("docs/team_01/schema.json", encoding="utf-8") as schema_file:
+    schema = json.load(schema_file)
+train = pd.read_csv("docs/team_01/train.csv")
+test = pd.read_csv("docs/team_01/test.csv")
+
+# train: test is handed in for comparison only
+train_clean = clean(train, schema, test=test)
+
+# test: takes the cleaned train as reference (medians, removed columns)
+test_clean = clean(test, schema, train_clean=train_clean)
+
+# optional: switch off single steps, get_skip_list() returns all step names
+print(get_skip_list())
+train_without_duplicates_step = clean(train, schema, test=test, skip=["duplicates"])
+```
+
+## 5. Tests
 
 ```bash
 python tests/test_clean.py
@@ -97,7 +122,7 @@ No extra packages needed. The script prints `passed: <name>` per test and ends w
 `<n> tests passed`. The values from the run on the real data are in
 [docs/team_01/Testreport.md](docs/team_01/Testreport.md).
 
-## 5. Evaluation of the error detection
+## 6. Evaluation of the error detection
 
 ```bash
 python evaluation.py
@@ -108,8 +133,18 @@ from `docs/basic_dataset/covtype.data.gz`), runs the `find_*` functions of `clea
 prints precision, recall and F1 per error type over 3 seeds. Writes
 `results/evaluation_per_seed.csv` and `results/evaluation_summary.csv`.
 
+## 7. Figures
+
+```bash
+python plots.py
+```
+
+Writes all figures to `results/figures/`: class distribution, unit errors before / after, train / test
+distribution, precision / recall of the error detection, ablation and confusion matrix. It reads the CSV files
+in `results/`, so run `dummy_main.py` and `evaluation.py` first if `clean.py` has changed.
+
 ## Notes
 
 - Do not edit `predictions.csv` or `docs/team_01/festes_modell.py` by hand.
 - `clean.py` must not hard-code column names, row ids or thresholds from our dataset: the graded
-  variant is another split with other error rates.
+  variant has the same kinds of errors but other error rates and possibly another base dataset.
