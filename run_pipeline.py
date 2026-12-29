@@ -1,4 +1,4 @@
-# Beispielskript, das unsere clean.py aufruft
+# Führt die ganze Pipeline aus: bereinigen, festes Modell trainieren, predictions.csv schreiben, Score und Ablation
 import contextlib
 import io
 import json

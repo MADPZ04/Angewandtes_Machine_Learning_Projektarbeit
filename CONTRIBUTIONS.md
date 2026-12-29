@@ -29,10 +29,12 @@
 - Einheitenfehler Erkennung und Reparatur
 - Fehlende Werte (Platzhalter) Erkennung und Reparatur 
 - Duplikate: Erkennung und Reparatur
-- `dummy_main.py`: Validierungssplit, Ablation und Export der `predictions.csv`
+- `run_pipeline.py`: Validierungssplit, Ablation und Export der `predictions.csv`
 - Korrelationsanalyse in `plots.py`: Zusammenhang der Features mit der Zielvariable und untereinander
 - Interne Funktionen in `plots.py` und `evaluation.py` nach den Coding Guidelines benannt (`_` am Anfang)
+- Optionaler Parameter `quiet` in `clean()`: unterdrückt die Ausgaben bis auf Start und Ende
 - `predictions.csv` zusätzlich in `results/`
+- `run_all.py`: führt Tests, Pipeline, Bewertung und Abbildungen nacheinander aus
 - `requirements.txt`, README und Coding Guidelines
 - Zusammenführung aller Module in eine einzige `clean.py`
 - Planung: erste Issues

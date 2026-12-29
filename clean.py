@@ -10,6 +10,8 @@ from lightgbm import LGBMClassifier
 from sklearn.model_selection import StratifiedKFold, cross_val_predict
 
 # Importe für clean
+import contextlib
+import io
 #import pandas as pd
 #from . import errors_find
 #from . import errors_repair
@@ -871,6 +873,15 @@ def find_other_errors(dataset):
 
 ################ clean.py ################
 
+# private Hilfsfunktionen
+def _quiet(function, *args, **kwargs):
+    """Ruft eine Funktion auf und unterdrückt dabei alle print-Ausgaben.
+
+    Nach dem Aufruf wird wieder normal ausgegeben, auch wenn die Funktion mit einem Fehler abbricht.
+    """
+    with contextlib.redirect_stdout(io.StringIO()):
+        return function(*args, **kwargs)
+
 # öffentliche Funktionen
 def get_skip_list():
     # Reihenfolge = Reihenfolge, in der die Schritte in clean() laufen
@@ -878,7 +889,14 @@ def get_skip_list():
             "missing labels", "duplicates", "wrong labels", "leakages", "distributional differences", "other"]
 
 def clean(df: pd.DataFrame, schema: dict, train_clean: pd.DataFrame | None = None,
-          test: pd.DataFrame | None = None, skip=None) -> pd.DataFrame:
+          test: pd.DataFrame | None = None, skip=None, quiet: bool = False) -> pd.DataFrame:
+    if quiet:
+        # gleicher Durchlauf ohne Ausgaben, nur Start und Ende werden gemeldet
+        print ("cleaning the dataset started...")
+        df_clean = _quiet(clean, df, schema, train_clean=train_clean, test=test, skip=skip)
+        print ("cleaning the dataset finished...")
+        return df_clean
+
     if skip is None:
         skip = []
 

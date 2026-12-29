@@ -5,7 +5,7 @@
 #
 # Voraussetzungen:
 #   - docs/team_01/train.csv, test.csv, schema.json
-#   - results/evaluation_summary.csv (von evaluation.py) und results/ablation_summary.csv (von dummy_main.py)
+#   - results/evaluation_summary.csv (von evaluation.py) und results/ablation_summary.csv (von run_pipeline.py)
 #
 # Eine kurze Funktion pro Bild. Spaltennamen kommen nie fest im Code vor (außer schema["target"] und
 # schema["id"]): welche Spalten auffällig sind, sagen die find_*-Funktionen aus clean.py.
@@ -37,7 +37,7 @@ FIGURES_DIR = RESULTS_DIR / "figures"
 sys.path.insert(0, str(DATA_DIR))
 from festes_modell import fit_predict
 
-# gleiche Aufteilung wie split_train_validation() in dummy_main.py (beide gleich halten)
+# gleiche Aufteilung wie split_train_validation() in run_pipeline.py (beide gleich halten)
 VALIDATION_FOLDS = 5
 RANDOM_SEED = 42
 
@@ -82,7 +82,7 @@ def _save_figure(figure, file_name):
 
 
 def _split_train_validation(train, schema):
-    """Baut den Validierungs-Split von dummy_main.py nach (StratifiedGroupKFold, 5 Folds, Seed 42).
+    """Baut den Validierungs-Split von run_pipeline.py nach (StratifiedGroupKFold, 5 Folds, Seed 42).
 
     Alle Kopien einer Duplikat-Gruppe (find_duplicates) landen im selben Teil.
     Gibt (train_part, validation_part) zurück.
@@ -274,7 +274,7 @@ def plot_ablation():
 def plot_confusion_matrix(train, schema):
     """Confusion Matrix des festen Modells auf dem Validierungsteil (Seed-42-Split), zeilenweise normiert.
 
-    Ablauf wie in dummy_main.py: train_part und Validierungsteil (ohne Labels) werden mit clean()
+    Ablauf wie in run_pipeline.py: train_part und Validierungsteil (ohne Labels) werden mit clean()
     bereinigt, das feste Modell sagt die Validierungszeilen voraus. Jede Zeile der Matrix zeigt,
     wie sich die Zeilen eines echten Waldtyps auf die vorhergesagten Waldtypen verteilen.
     """
@@ -383,7 +383,7 @@ def main():
     train = pd.read_csv(DATA_DIR / "train.csv")
     test = pd.read_csv(DATA_DIR / "test.csv")
 
-    # train nach clean(), benutzt für Bild 2 und 3 (test wird wie in dummy_main.py nur zum Vergleich übergeben)
+    # train nach clean(), benutzt für Bild 2 und 3 (test wird wie in run_pipeline.py nur zum Vergleich übergeben)
     train_clean = _quiet(pipeline.clean, train, schema, test=test)
 
     # für die Korrelation: ohne kopierte Zeilen und ohne Label-Prüfung. Diese entfernt Zeilen, die nicht zum

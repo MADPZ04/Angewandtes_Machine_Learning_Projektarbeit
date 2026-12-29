@@ -22,13 +22,14 @@ Die Coding Guidelines (Benennung, private Funktionen, Docstrings) stehen in [doc
 
 | Datei / Ordner | Inhalt |
 |---|---|
-| `clean.py` | die Abgabe: `clean(df, schema, train_clean=None, test=None, skip=None)`, ein Schritt pro Fehlerart |
-| `dummy_main.py` | führt die ganze Pipeline aus, schreibt `predictions.csv` und misst die Ablation |
+| `clean.py` | die Abgabe: `clean(df, schema, train_clean=None, test=None, skip=None, quiet=False)`, ein Schritt pro Fehlerart |
+| `run_pipeline.py` | führt die ganze Pipeline aus, schreibt `predictions.csv` und misst die Ablation |
 | `evaluation.py` | prüft die Fehlererkennung: baut bekannte Fehler ein und misst Precision / Recall / F1 pro Fehlerart |
 | `plots.py` | erzeugt alle Abbildungen des Berichts |
+| `run_all.py` | führt Tests, `run_pipeline.py`, `evaluation.py` und `plots.py` nacheinander aus |
 | `predictions.csv` | Abgabe: `row_id,label` für jede Zeile von `test.csv` in gleicher Reihenfolge (muss im Wurzelverzeichnis liegen, siehe `docs/team_01/LIESMICH.md`) |
 | `tests/test_clean.py` | Tests der Funktionen aus `clean.py` (normales Skript, kein pytest nötig) |
-| `results/` | CSV-Dateien aus `evaluation.py` (`evaluation_*.csv`) und aus der Ablation in `dummy_main.py` (`ablation_*.csv`), Kopie von `predictions.csv` |
+| `results/` | CSV-Dateien aus `evaluation.py` (`evaluation_*.csv`) und aus der Ablation in `run_pipeline.py` (`ablation_*.csv`), Kopie von `predictions.csv` |
 | `results/figures/` | Abbildungen als PNG, erzeugt von `plots.py` |
 | `docs/Projektdokumentation.md` | Projektbericht |
 | `docs/team_01/` | `train.csv`, `test.csv`, `schema.json`, `festes_modell.py` (festes Modell, nicht ändern), `Testreport.md` |
@@ -53,16 +54,16 @@ brew install libomp
 
 ## 2. Eingabedaten
 
-`dummy_main.py`, `evaluation.py` und `plots.py` erwarten die Daten in `docs/team_01/`:
+`run_pipeline.py`, `evaluation.py` und `plots.py` erwarten die Daten in `docs/team_01/`:
 
 - `train.csv`: Features, Label `Cover_Type` und `row_id`
 - `test.csv`: Features ohne Label, mit `row_id`
 - `schema.json`: Zielspalte, ID-Spalte und Typ jeder Spalte (`numeric` / `binary`)
 
-## 3. Pipeline ausführen (`dummy_main.py`)
+## 3. Pipeline ausführen (`run_pipeline.py`)
 
 ```bash
-python dummy_main.py
+python run_pipeline.py
 ```
 
 Das Skript macht der Reihe nach:
@@ -80,7 +81,7 @@ Das Skript macht der Reihe nach:
 
 Laufzeit: Das Bereinigen von Train und Test dauert wenige Sekunden. Die Ablation misst 15 Konfigurationen mit 3 Seeds
 und je 5 LightGBM-Modellen und dauert deshalb mehrere Minuten. Wer nur `predictions.csv` und den Score braucht, setzt
-oben in `dummy_main.py` `RUN_ABLATION = False`.
+oben in `run_pipeline.py` `RUN_ABLATION = False`.
 
 Ausgabe in Kurzform:
 
@@ -111,6 +112,9 @@ test_clean = clean(test, schema, train_clean=train_clean)
 # optional: einzelne Schritte abschalten, get_skip_list() gibt alle Namen zurück
 print(get_skip_list())
 train_without_duplicates_step = clean(train, schema, test=test, skip=["duplicates"])
+
+# optional: Ausgaben unterdrücken, nur Start und Ende werden gemeldet (Standard: quiet=False)
+train_clean = clean(train, schema, test=test, quiet=True)
 ```
 
 ## 5. Tests
@@ -141,7 +145,18 @@ python plots.py
 
 Schreibt alle Abbildungen nach `results/figures/`: Klassenverteilung, Einheitenfehler vorher / nachher, Verteilung in
 Train und Test, Precision / Recall der Fehlererkennung, Ablation, Confusion Matrix, Zusammenhang der Features mit der
-Zielvariable und Korrelation der numerischen Features untereinander. Das Skript liest die CSV-Dateien in `results/`. Nach Änderungen an `clean.py` deshalb zuerst `dummy_main.py` und `evaluation.py` ausführen.
+Zielvariable und Korrelation der numerischen Features untereinander. Das Skript liest die CSV-Dateien in `results/`. Nach Änderungen an `clean.py` deshalb zuerst `run_pipeline.py` und `evaluation.py` ausführen.
+
+## 8. Alles auf einmal (`run_all.py`)
+
+```bash
+python run_all.py
+```
+
+Führt `tests/test_clean.py`, `run_pipeline.py`, `evaluation.py` und `plots.py` in dieser Reihenfolge aus, bricht beim
+ersten Fehler ab und zeigt am Ende die Laufzeiten (zusammen etwa 5 Minuten). Überschreibt `predictions.csv` und die
+Dateien in `results/`. Die Pakete aus `requirements.txt` müssen in den angegebenen Versionen installiert sein, mit
+pandas 3 schlägt ein Test fehl.
 
 ## Hinweise
 
