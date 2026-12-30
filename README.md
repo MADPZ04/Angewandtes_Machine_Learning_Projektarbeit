@@ -1,8 +1,8 @@
 # Projektarbeit AML – Thema 1: Data-Centric ML
 
 Reinigungs-Pipeline für einen absichtlich beschädigten Covertype-Datensatz: `clean.py` findet und repariert
-Datenfehler automatisch, das Modell ist fest vorgegeben. Die ausführliche Beschreibung mit allen Ergebnissen steht in
-[docs/Projektdokumentation.md](docs/Projektdokumentation.md).
+Datenfehler automatisch, das Modell ist fest vorgegeben. Der Projektbericht mit allen Ergebnissen ist
+[BERICHT.md](BERICHT.md).
 
 
 # Allgemeine Regeln
@@ -31,7 +31,7 @@ Die Coding Guidelines (Benennung, private Funktionen, Docstrings) stehen in [doc
 | `tests/test_clean.py` | Tests der Funktionen aus `clean.py` (normales Skript, kein pytest nötig) |
 | `results/` | CSV-Dateien aus `evaluation.py` (`evaluation_*.csv`) und aus der Ablation in `run_pipeline.py` (`ablation_*.csv`), Kopie von `predictions.csv` |
 | `results/figures/` | Abbildungen als PNG, erzeugt von `plots.py` |
-| `docs/Projektdokumentation.md` | Projektbericht |
+| `BERICHT.md` | Projektbericht |
 | `docs/team_01/` | `train.csv`, `test.csv`, `schema.json`, `festes_modell.py` (festes Modell, nicht ändern), `Testreport.md` |
 | `docs/basic_dataset/` | Original-Covertype-Daten, nur für `evaluation.py` und Analysen, nie in `clean.py` einlesen |
 
