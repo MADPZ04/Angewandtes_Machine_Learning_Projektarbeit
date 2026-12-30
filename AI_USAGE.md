@@ -30,3 +30,4 @@ OM - run experiments comparing repair variants for wrong labels over 3 seeds
 OM - generate evaluation.py (injected errors, precision/recall per error type), strict label check and second placeholder rule in clean.py  
 OM - extend ablation in run_pipeline.py to 3 seeds (mean and standard deviation, results as CSV)  
 OM - generate plots.py (all figures of the report in results/figures)  
+OM - write BERICHT.md (summary, chapters 1 to 6, reproducibility) together with Claude: structure and texts, numbers checked against results/ and clean.py  
