@@ -10,7 +10,6 @@ MAD - generate correlation analysis in plots.py (features vs. target, features a
 MAD - generate optional parameter quiet in clean() to suppress the output  
 MAD - generate run_all.py (runs tests, pipeline, evaluation and plots one after another)  
 MAD - correct outdated docstrings in clean.py and tests/test_clean.py  
-MAD - update docs/Projektdokumentation.md (re-run of pipeline and ablation, texts and tables) and comment in requirements.txt  
 MAD - generate CONTRIBUTIONS.md from git history, pull requests and issues  
 LH - partly generate the basic dataset and the import script import_basicdataset.py (#23)  
 LH - generate the topic description in docs/topic1_datacentric_ml.md (#23)  
