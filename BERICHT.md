@@ -432,4 +432,4 @@ python run_all.py           # alles nacheinander, etwa 5 Minuten
 
 - Rollen und Beiträge: [CONTRIBUTIONS.md](CONTRIBUTIONS.md)
 - KI-Nutzung: [AI_USAGE.md](AI_USAGE.md)
-- Ausführliche Dokumentation: [docs/Projektdokumentation.md](BERICHT.md)
+- Ausführliche Dokumentation: [docs/BERICHT.md](BERICHT.md)
